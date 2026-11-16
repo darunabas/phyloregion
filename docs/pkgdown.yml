@@ -1,12 +1,11 @@
-pandoc: 3.1.11.1
-pkgdown: 2.0.7
+pandoc: 3.8.3
+pkgdown: 2.2.1
 pkgdown_sha: ~
 articles:
   Benchmark: Benchmark.html
   ed: ed.html
   phyloregion-intro: phyloregion-intro.html
-last_built: 2024-01-28T07:19Z
+last_built: 2026-11-16T03:25Z
 urls:
-  reference: http://phyloregion.com/reference
-  article: http://phyloregion.com/articles
-
+  reference: https://phyloregion.com/reference
+  article: https://phyloregion.com/articles
