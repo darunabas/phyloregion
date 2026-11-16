@@ -1,82 +1,100 @@
 ---
-title: "Fast Evolutionary Distinctiveness"
+title: "Fast evolutionary distinctiveness"
 author: "Barnabas H. Daru"
-date: "November 16, 2022"
+date: "November 16, 2022 (updated November 2026)"
 output: rmarkdown::html_vignette
 bibliography: phyloregion.bib
 vignette: >
-   %\VignetteIndexEntry{Fast Evolutionary Distinctiveness}
+   %\VignetteIndexEntry{Fast evolutionary distinctiveness}
    %\VignetteEngine{knitr::rmarkdown}
-   %\usepackage[utf8]{inputenc}
+   %\VignetteEncoding{UTF-8}
 ---
 
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
 
-## Introduction
+## What evolutionary distinctiveness measures
 
-Evolutionary distinctiveness is a metric that quantifies how isolated a species
-is on a phylogenetic tree – some species have few or no close living relatives.
+Evolutionary distinctiveness (ED) quantifies how isolated a species is on a
+phylogenetic tree. Species with few or no close living relatives, such as the
+tuatara or the ginkgo, score high; species in large, recently diverged clades
+score low. ED is a building block of conservation priorities such as EDGE
+(Evolutionarily Distinct and Globally Endangered) scores.
 
-The standard method for calculating evolutionary distinctiveness is either by using the `R` packages `picante` or `caper`. For very large trees, such calculation is a memory-intensive operation and a bottle-neck for these
-algorithms.
+## Why a faster method
 
-Because of these challenges, we developed a new method in our `phyloregion` package that speeds up the process significantly to produce results in seconds! See how:
+ED is usually computed with the R packages `picante` or `caper`. Both become a
+bottleneck for very large trees, because the calculation is slow and uses a lot
+of memory. `phyloregion` implements the same measures (`"fair.proportion"` and
+`"equal.splits"`) with a much faster algorithm, so trees with thousands of tips
+take a fraction of a second.
 
-Let's try computing evolutionary distinctiveness for a tree with 5,000 species:
+## Quick start
 
+```{r quickstart}
+library(phyloregion)
 
+set.seed(1)
+tree <- ape::rcoal(8)
+ed <- evol_distinct(tree, type = "fair.proportion")
+round(sort(ed, decreasing = TRUE), 3)
+```
 
+The result is a named vector with one value per tip. Use
+`type = "equal.splits"` for the equal-splits version of the measure.
+
+## Benchmark on a tree with 5,000 species
+
+The comparison below was run once on a random coalescent tree with 5,000 tips.
+It is not run when this page is built, because `picante` takes several minutes.
 
 ```r
 library(ape)
-library(ggplot2)
-# packages we benchmark
 library(phyloregion)
 library(picante)
 library(caper)
-```
 
-
-```r
 tree <- ape::rcoal(5000)
 
-ed_picante <- function(x) picante::evol.distinct(x, type="fair.proportion")
-ed_caper <- function(x) caper::ed.calc(x)
-ed_phyloregion <- function(x) phyloregion::evol_distinct(x, type="fair.proportion")
+ed_picante     <- function(x) picante::evol.distinct(x, type = "fair.proportion")
+ed_caper       <- function(x) caper::ed.calc(x)
+ed_phyloregion <- function(x) phyloregion::evol_distinct(x, type = "fair.proportion")
 
-res <- bench::mark(picante=ed_picante(tree),
-          caper=ed_caper(tree),
-          phyloregion=ed_phyloregion(tree), check=FALSE)
+res <- bench::mark(picante     = ed_picante(tree),
+                   caper       = ed_caper(tree),
+                   phyloregion = ed_phyloregion(tree),
+                   check = FALSE)
 summary(res)
 ```
 
-```
-## # A tibble: 3 × 6
-##   expression       min   median `itr/sec` mem_alloc `gc/sec`
-##   <bch:expr>  <bch:tm> <bch:tm>     <dbl> <bch:byt>    <dbl>
-## 1 picante        4.02m    4.02m   0.00415        NA    18.9 
-## 2 caper          9.17s    9.17s   0.109          NA     5.45
-## 3 phyloregion   65.3ms  70.56ms  13.9            NA     1.98
-```
+| Package | Median time | Iterations per second |
+|:--|--:|--:|
+| picante | 4.02 min | 0.004 |
+| caper | 9.17 s | 0.11 |
+| **phyloregion** | **70.6 ms** | **13.9** |
 
-```r
-autoplot(res)
+```{r benchmark-figure, echo = FALSE, out.width = "100%", fig.alt = "Bar chart of median run time on a log scale: phyloregion 71 milliseconds, caper 9.2 seconds, picante 4.0 minutes."}
+knitr::include_graphics("ed-benchmark.png")
 ```
 
-![plot of chunk evoldistinct](ed-evoldistinct-1.png)
-Here, `phyloregion` is several orders of magnitude faster and efficient in
-memory allocation than the other packages.
+On this tree `phyloregion` was about 130 times faster than `caper` and about
+3,400 times faster than `picante`.
 
-The function in `phyloreegion` is called `evol_distinct` and it is used as
-follows:
-
+## Usage
 
 ```r
 evol_distinct(tree, type = c("equal.splits", "fair.proportion"), ...)
 ```
 
-If you find this vignette tutorial useful, please cite in publications as:
+See `?evol_distinct` for details, and `?EDGE` to combine ED with extinction
+risk.
 
-Daru, B.H., Karunarathne, P. & Schliep, K. (2020) phyloregion: R package for biogeographic regionalization and macroecology. **_Methods in Ecology and Evolution_** __11__: 1483-1491. [doi: 10.1111/2041-210X.13478](https://doi.org/10.1111/2041-210X.13478).
+## Citation
 
+If you find this vignette useful, please cite:
 
-
+Daru, B.H., Karunarathne, P. & Schliep, K. (2020) phyloregion: R package for
+biogeographic regionalization and macroecology. *Methods in Ecology and
+Evolution* **11**: 1483–1491.
+[doi:10.1111/2041-210X.13478](https://doi.org/10.1111/2041-210X.13478)
