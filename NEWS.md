@@ -37,6 +37,16 @@
   the full matrix for every cluster and every k. Same results; about 40 times faster at 4,000 sites, and 20,000
   sites now take seconds.
 
+* New tpd_space() and its plot method: the global trait space (functional spectrum) of a set of species, as in
+  Carmona et al. (2021, Fig. 1): mixed-trait PCA, species density as quantiles with 0.5 and 0.99 contours, trait
+  loadings as arrows and the space occupied. A subset (e.g. threatened species) can be drawn in the same space.
+
+* New tpd_response() and its plot method: a GAM of any species property (e.g. threatened or not) over the trait
+  space, mapped inside the space occupied by species with known values (Carmona et al. 2021, Fig. 2).
+
+* The TPD vignette has a new 3-D figure explaining the trait space as a sand playground, and a section on the
+  global trait space.
+
 # [November 13, 2026] Changes in `phyloregion` version 2.1.0.
 
 * Revised and improved the function sdm to return the evaluation threshold.

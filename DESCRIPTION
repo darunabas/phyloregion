@@ -22,7 +22,7 @@ Description: Computational infrastructure for biogeography, community ecology,
 Imports: ape, phangorn, Matrix, betapart, parallel, methods,
         colorspace, igraph, clustMixType, maptpx, terra, vegan,
         predicts, smoothr, splines, utils
-Suggests: tinytest, knitr, rmarkdown, mapproj, survival, rJava,
+Suggests: tinytest, knitr, rmarkdown, mapproj, survival, rJava, mgcv,
         phyloseq, V8
 VignetteBuilder: knitr
 URL: https://github.com/darunabas/phyloregion,
