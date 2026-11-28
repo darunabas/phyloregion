@@ -7,61 +7,93 @@
 PD_ses(
   x,
   phy,
-  model = c("tipshuffle", "rowwise", "colwise"),
+  model = "tipshuffle",
   reps = 10,
   metric = "pd",
+  burnin = 1000,
+  thin = 100,
+  fast = TRUE,
   ...
 )
 }
 \arguments{
 \item{x}{a (sparse) community matrix, i.e. an object of class matrix or
-Matrix.}
+Matrix. Abundances are converted to presence-absence.}
 
 \item{phy}{a phylogenetic tree (object of class phylo).}
 
-\item{model}{The null model for separating patterns from processes and
-for contrasting against alternative hypotheses. Available null models
-include:
+\item{model}{The null model: any presence-absence method of
+\code{\link[vegan]{commsim}} (\dQuote{r00}, \dQuote{r0}, \dQuote{r1},
+\dQuote{r2}, \dQuote{c0}, \dQuote{quasiswap}, \dQuote{greedyqswap},
+\dQuote{backtrack}, \dQuote{swap}, \dQuote{tswap}, \dQuote{curveball}),
+or one of the earlier names:
 \itemize{
-\item \dQuote{tipshuffle}: shuffles tip labels multiple times.
-\item \dQuote{rowwise}: shuffles sites (i.e., varying richness) and
-keeping species occurrence frequency constant.
-\item \dQuote{colwise}: shuffles species occurrence frequency and
-keeping site richness constant.}}
+\item \dQuote{tipshuffle}: shuffles tip labels across the tree
+(phylogenetic null). For presence-absence PD this is the same null as
+\dQuote{r0}.
+\item \dQuote{rowwise}: keeps the number of occurrences of each species
+and scatters them across sites (\dQuote{c0}).
+\item \dQuote{colwise}: keeps site richness and draws species at random
+(\dQuote{r0}).}}
 
-\item{reps}{Number of replications.}
+\item{reps}{Number of null communities.}
 
 \item{metric}{The phylodiversity measure to compute.}
 
-\item{\dots}{Further arguments passed to or from other methods.}
+\item{burnin, thin}{Burn-in and thinning of sequential null models
+(\dQuote{swap}, \dQuote{tswap}, \dQuote{curveball}); see
+\code{\link[vegan]{simulate.nullmodel}}. Successive matrices of a chain
+are nearly identical, so without thinning the null SD is too small and the
+effect sizes too large; on the \code{africa} data \code{thin = 100} gives
+the same effect sizes as \dQuote{quasiswap}.}
+
+\item{fast}{Logical, use the exact routes above where available. With
+\code{FALSE} every model is simulated with \code{vegan}.}
+
+\item{\dots}{Further arguments passed to \code{\link[vegan]{simulate.nullmodel}}.}
 }
 \value{
 A data frame of results for each community or grid cell
 \itemize{
-  \item grids: Site identity
-  \item richness: Number of taxa in community
+  \item ID: Site identity
   \item pd_obs: Observed PD in community
   \item pd_rand.mean: Mean PD in null communities
   \item pd_rand.sd: Standard deviation of PD in null communities
-  \item pd_obs.rank: Rank of observed PD vs. null communities
   \item pd_obs.z: Standardized effect size of PD vs. null communities
   \eqn{= (pd_obs - pd_rand.mean) / pd_rand_sd}
-  \item pvalue: P-value (quantile) of observed PD vs. null communities
-  \eqn{= mpd_obs_rank / iter + 1}
-  \item reps: Number of replicates
-  \item p_obs_c_lower: Number of times observed value < random value
-  \item p_obs_c_upper: Number of times observed value > random value
-  \item p_obs_p_lower: Percentage of times observed value < random value
-  \item p_obs_p_upper: Percentage of times observed value > random value
-  \item p_obs_q: Number of the non-NA random values used for comparison
+  \item pd_obs.rank: Rank of observed PD vs. null communities
+  \item pd_obs_c_upper: Number of times observed value > random value
+  \item pd_obs_c_lower: Number of times observed value < random value
+  \item pd_obs_q: Number of random values used for comparison
+  \item pd_obs_pvalue_upper: Share of times observed value > random value
+  \item pd_obs_pvalue_lower: Share of times observed value < random value
+  \item pd_pvalue: P-value (quantile) of observed PD vs. null communities
+  \eqn{= pd_obs.rank / (reps + 1)}
+  \item signif: Significance class
 }
 }
 \description{
-This function computes the standard effect size of PD by correcting for
-changes in species richness. The novelty of this function is its ability
-to utilize sparse community matrix making it possible to
-efficiently randomize very large community matrices spanning thousands of
-taxa and sites.
+This function computes the standard effect size of PD against null
+communities from any of the presence-absence null models of
+\code{\link[vegan]{commsim}}, using sparse matrices so that very large
+community matrices spanning thousands of taxa and sites can be randomized
+quickly.
+}
+\details{
+PD depends only on which species are present, so the null models are those
+of \code{vegan} for presence-absence data. For five of them the null
+distribution of each site is computed exactly without simulating whole
+matrices: under \dQuote{r0}, \dQuote{r1} and \dQuote{r2} (richness of each
+site kept) the null PD of a site depends only on its richness, so it is
+computed once per distinct richness value; under \dQuote{c0} (frequency of
+each species kept) a species occupying \eqn{k} of \eqn{N} sites is present
+in any one site with probability \eqn{k/N}, independently of the others,
+and under \dQuote{r00} (total number of presences kept) richness is
+hypergeometric with species equiprobable, so every site shares one null.
+The other models (e.g. \dQuote{quasiswap}, \dQuote{curveball},
+\dQuote{swap}, which keep both richness and frequencies) are simulated with
+\code{\link[vegan]{simulate.nullmodel}} in batches, and the PD of each
+batch is computed in one sparse matrix product.
 }
 \examples{
 library(ape)
@@ -71,11 +103,19 @@ com <- sparseMatrix(c(1,3,4,1,4,5,1,2,3,4,5,6,3,4,6),
   c(1,1,1,2,2,2,3,3,3,3,3,3,4,4,4),x=1,
   dimnames = list(paste0("g", 1:6), tree$tip.label))
 
-PD_ses(com, tree, model="rowwise")
+PD_ses(com, tree, model = "r0", reps = 99)
+PD_ses(com, tree, model = "c0", reps = 99)
+PD_ses(com, tree, model = "curveball", reps = 99)
 
 }
 \references{
 Proches, S., Wilson, J.R.U. & Cowling, R.M. (2006) How much evolutionary
 history in a 10 x 10m plot? \emph{Proceedings of Royal Society B}
 \strong{273}: 1143-1148.
+
+Gotelli, N.J. (2000) Null model analysis of species co-occurrence
+patterns. \emph{Ecology} \strong{81}: 2606-2621.
+}
+\seealso{
+\code{\link[vegan]{commsim}}, \code{\link[vegan]{nullmodel}}
 }

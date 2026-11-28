@@ -37,6 +37,15 @@
   the full matrix for every cluster and every k. Same results; about 40 times faster at 4,000 sites, and 20,000
   sites now take seconds.
 
+* PD_ses() is rebuilt on the presence-absence null models of vegan::commsim ("r00", "r0", "r1", "r2", "c0",
+  "quasiswap", "curveball", "swap", ...) with sparse matrices. For r00, r0, r1, r2 and c0 the null of each site is
+  computed exactly without simulating whole matrices (per richness value, or one null shared by all sites); the
+  other models are simulated with vegan in batches, the PD of each batch in one sparse product. On the africa data
+  (999 reps) the exact routes take 0-27 s against 16-43 s for vegan simulation, with the same effect sizes
+  (r >= 0.998); c0 and r00 take well under a second. Sequential models now default to burnin = 1000 and thin = 100:
+  without thinning the null SD was too small and effect sizes too large. "tipshuffle", "rowwise" and "colwise"
+  still work and map to r0, c0 and r0. "rowwise" now keeps species frequencies and "colwise" is no longer degenerate.
+
 * New tpd_space() and its plot method: the global trait space (functional spectrum) of a set of species, as in
   Carmona et al. (2021, Fig. 1): mixed-trait PCA, species density as quantiles with 0.5 and 0.99 contours, trait
   loadings as arrows and the space occupied. A subset (e.g. threatened species) can be drawn in the same space.
