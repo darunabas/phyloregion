@@ -1,0 +1,202 @@
+---
+title: "From occurrence points to range maps: the SDM workflow"
+author: "Barnabas H. Daru"
+date: "`r format(Sys.time(), '%B %d, %Y')`"
+output: rmarkdown::html_vignette
+vignette: >
+   %\VignetteIndexEntry{From occurrence points to range maps: the SDM workflow}
+   %\VignetteEngine{knitr::rmarkdown}
+   %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7,
+                      fig.height = 4, message = FALSE, warning = FALSE)
+```
+
+## Introduction
+A species distribution model (SDM) turns occurrence points into a map of where
+a species is likely to occur. Choices made before fitting, such as which records
+to keep and which background to use, often matter more than the model itself.
+
+`phyloregion` runs the whole workflow in base R and `terra`, for one species or
+thousands. The steps are:
+
+| Step | Function | What it does |
+|---|---|---|
+| 1 | `occ_clean()`, `occ_thin()` | Remove bad records; keep one per grid cell |
+| 2 | `dynamic_alphahull()`, `occ_range()` | Draw a range polygon |
+| 3 | `disp_rate()`, `rate_lookup()` | Estimate dispersal rate (km per year) |
+| 4 | `calib_area()` | Define the area the species could reach |
+| 5 | `pseudo_occ()` | Add points for species with few records |
+| 6 | `occ_background()` | Sample background points |
+| 7 | `sdm_fit()` | Fit, evaluate and map the models |
+| 8 | `sdm_batch()` | Run steps 1 to 7 for many species |
+
+Here, we use the brown-throated sloth, *Bradypus variegatus*, and the climate
+layers in the `predicts` package:
+
+```{r}
+library(phyloregion)
+library(terra)
+d <- read.csv(system.file("ex/bradypus.csv", package = "predicts"))
+names(d) <- c("species", "lon", "lat")
+preds <- rast(system.file("ex/bio.tif", package = "predicts"))
+preds <- preds[[c("bio1", "bio5", "bio12", "bio16")]]
+```
+
+## 1. Clean and thin
+`occ_clean()` removes missing, impossible and duplicate records. `occ_thin()`
+keeps one record per grid cell so that well-sampled places do not dominate.
+
+```{r}
+d <- occ_clean(d)
+th <- occ_thin(d, res = 0.5, seed = 1)
+nrow(th)
+```
+
+## 2. Range polygon
+`dynamic_alphahull()` follows `rangeBuilder::getDynamicAlphaHull()`. Alpha
+increases until the hull has at most `partCount` pieces holding at least
+`fraction` of the points. The polygon is the true alpha hull, so it can differ
+from rangeBuilder's, which closes some edges with straight lines. By default
+the hull is clipped to land with `world_land()`; here we turn this off:
+
+```{r}
+h <- dynamic_alphahull(th, coordHeaders = c("lon", "lat"), clipToCoast = "no",
+                       buff = 30000)
+h$alpha
+```
+
+`occ_range()` wraps this, and falls back to a Voronoi range or a point buffer
+when the hull fails or records are few:
+
+```{r}
+r <- occ_range(th, buff = 30000)
+as.data.frame(r)
+plot(r, col = "grey90", border = "grey40", main = "Range polygon")
+points(th$lon, th$lat, pch = 20, cex = 0.6)
+```
+
+## 3. Dispersal rate
+`disp_rate()` estimates how fast a clade spreads from pairs of sister species
+under spherical Brownian motion. Here is a toy example with a random tree:
+
+```{r}
+set.seed(1)
+tr <- ape::rcoal(20)
+xy <- data.frame(species = tr$tip.label, lon = runif(20, 0, 10),
+                 lat = runif(20, 0, 10))
+disp_rate(xy, tr, method = "planar")
+```
+
+`rate_lookup()` assigns each species the rate of its clade or genus. Here, we
+simply assume 5 km per year.
+
+## 4. Calibration area
+`calib_area()` grows the range by `rate × years` kilometers:
+
+```{r}
+ca <- calib_area(r, rate = 5, years = 200)
+plot(ca, col = "lightyellow", border = "orange", main = "Calibration area")
+plot(r, add = TRUE, col = "grey85", border = "grey40")
+points(th$lon, th$lat, pch = 20, cex = 0.6)
+```
+
+The two southeastern records fall outside the range because the hull drops
+isolated points. Raise `fraction` to keep them.
+
+The calibration area should be wide enough to include places the species
+avoids. For this sloth, `years = 20` gives an AUC of about 0.5, and
+`years = 200` about 0.75.
+
+## 5. Pseudo-occurrences
+`pseudo_occ()` adds points inside the range for species with few records. Only
+the real (`raw`) records are used for evaluation.
+
+```{r}
+p <- pseudo_occ(r, th, mode = "topup", seed = 1)
+table(p$source)
+```
+
+## 6. Background points
+`occ_background()` samples background points from the calibration area,
+leaving out cells with presences:
+
+```{r}
+bg <- occ_background(ca, preds, n = 5000, exclude = th, seed = 1)
+nrow(bg)
+```
+
+## 7. Fit, evaluate and map
+`sdm_fit()` fits a GLM and, if Java is available, MaxEnt. Models are evaluated
+by spatial-block cross-validation (AUC, TSS, Boyce) and combined into an
+AUC-weighted ensemble.
+
+The range is the ensemble above a threshold. The default, `"maxTSS"`, is the
+rule used by `sdm()`; `"sens95"` and `"p10"` give wider ranges. All three are
+returned in `m$thresholds`.
+
+Here, we project to the present and to a made-up climate 2 °C warmer, using the
+GLM only:
+
+```{r, fig.height = 3.2}
+warm <- preds
+warm[["bio1"]] <- warm[["bio1"]] + 20     # bio.tif stores temperature x 10
+warm[["bio5"]] <- warm[["bio5"]] + 20
+m <- sdm_fit(p, bg, preds, project = list(present = preds, warmer = warm),
+             calib = ca, algorithm = "glm")
+m$evaluation
+m$thresholds
+layout(matrix(c(1, 2, 3, 4, 5, 5), 2, byrow = TRUE), heights = c(1, 0.16))
+par(mar = c(0, 0.5, 2, 0.5))
+pal <- hcl.colors(50, "viridis")
+plot(m$maps$present$suitability[["ensemble"]], main = "Suitability",
+     axes = FALSE, legend = FALSE, col = pal, range = c(0, 1))
+for (z in c("present", "warmer"))
+  plot(m$maps[[z]]$range, main = c(present = "Range (present)",
+       warmer = "Range (+2 °C)")[z], axes = FALSE, legend = FALSE,
+       col = c("grey90", "darkgreen"))
+par(mar = c(1.6, 3, 0.2, 3))
+image(seq(0, 1, length.out = 50), 1, matrix(1:50), col = pal, axes = FALSE,
+      xlab = "", ylab = "")
+axis(1, at = seq(0, 1, 0.25), cex.axis = 0.8, tcl = -0.2, mgp = c(1, 0.2, 0))
+par(mar = c(0, 0, 0, 0))
+plot.new()
+legend("center", c("outside range", "inside range"), fill = c("grey90", "darkgreen"),
+       border = NA, horiz = TRUE, bty = "n", cex = 0.9)
+```
+
+The warmer climate is made up, so the larger range is only a demonstration.
+
+Range size in each period (km²):
+
+```{r}
+sapply(m$maps, function(z)
+  round(global(cellSize(z$range, unit = "km") * z$range, "sum",
+               na.rm = TRUE)[1, 1]))
+```
+
+To fit MaxEnt as well (needs Java and `rJava`), use the default `algorithm`.
+With `reps = 3`, the model is fitted three times and a cell is in the range if
+at least two fits predict it, as in the GreenMaps production runs:
+
+```{r, eval = FALSE}
+m <- sdm_fit(p, bg, preds, calib = ca)
+m3 <- sdm_fit(p, bg, preds, calib = ca, reps = 3)
+```
+
+## 8. Many species
+`sdm_batch()` runs steps 1 to 7 for every species and writes one folder per
+species. Finished species are skipped, so an interrupted run can be restarted.
+
+```{r, eval = FALSE}
+log <- sdm_batch(occ, preds, outdir = "sdm_out",
+                 project = list(present = preds, future = fut),
+                 rates = rates, years = 200, cores = 4)
+```
+
+## Tips
+- A range in many pieces, or a large alpha, suggests a Voronoi range may fit better.
+- Report evaluation on raw records only, never on pseudo-occurrences.
+- Use one threshold across periods when comparing ranges through time.

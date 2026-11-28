@@ -1,0 +1,148 @@
+---
+title: "Standardized effect size of phylogenetic diversity with PD_ses"
+author: "Barnabas H. Daru"
+date: "`r format(Sys.time(), '%B %d, %Y')`"
+output: rmarkdown::html_vignette
+vignette: >
+   %\VignetteIndexEntry{Standardized effect size of phylogenetic diversity with PD_ses}
+   %\VignetteEngine{knitr::rmarkdown}
+   %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7,
+                      fig.height = 3.6, message = FALSE, warning = FALSE)
+```
+
+## Introduction
+Phylogenetic diversity (PD) rises with species richness, so a map of PD is
+mostly a map of richness. To ask whether a site holds more or less evolutionary
+history than expected for its number of species, we compare its PD with PD in
+null communities. The standardized effect size is
+
+$$SES_{PD} = \frac{PD_{obs} - \overline{PD}_{null}}{sd(PD_{null})}$$
+
+Negative values mean species are more closely related than expected
+(phylogenetic clustering); positive values mean they are more distantly related
+(overdispersion).
+
+`PD_ses()` uses the presence-absence null models of `vegan::commsim()` and
+sparse matrices, so it runs on thousands of sites and species.
+
+## Null models
+Each null model keeps some features of the data and randomizes the rest.
+
+| Model | Site richness | Species frequency | How `PD_ses()` computes it |
+|---|---|---|---|
+| `"r00"` | no | no | exact, one null for all sites |
+| `"r0"` (= `"tipshuffle"`, `"colwise"`) | yes | no | exact, one null per richness value |
+| `"r1"`, `"r2"` | yes | weighted by frequency | exact, one null per richness value |
+| `"c0"` (= `"rowwise"`) | no | yes | exact, one null for all sites |
+| `"quasiswap"`, `"curveball"`, `"swap"`, ... | yes | yes | simulated with `vegan` in batches |
+
+For the exact models, the null PD of a site depends only on its richness (or is
+the same for all sites), so whole matrices do not need to be simulated. The
+other models are simulated with `vegan::simulate.nullmodel()`, and the PD of
+each batch of null matrices is computed in one sparse matrix product.
+
+## Data
+We use the woody plants of southern Africa:
+
+```{r}
+library(phyloregion)
+library(terra)
+data(africa)
+comm <- africa$comm
+tree <- africa$phylo
+poly <- vect(system.file("ex/sa.json", package = "phyloregion"))
+dim(comm)
+```
+
+## Richness kept: r0
+`"r0"` keeps the richness of each site and draws species at random. This is the
+same null as shuffling tip labels on the tree.
+
+```{r}
+set.seed(1)
+r0 <- PD_ses(comm, tree, model = "r0", reps = 199)
+head(r0[, c("ID", "pd_obs", "pd_rand.mean", "pd_obs.z", "signif")])
+table(r0$signif)
+```
+
+## Richness and frequencies kept: curveball
+`"curveball"` keeps both the richness of each site and the frequency of each
+species. It is a sequential model: each null matrix is made from the previous
+one by a few swaps.
+
+```{r}
+set.seed(1)
+cb <- PD_ses(comm, tree, model = "curveball", reps = 199)
+```
+
+```{r, fig.cap = "__Figure 1.__ Standardized effect size of PD for woody plants of southern Africa under the r0 and curveball null models. Blue, clustered; red, overdispersed.", fig.height = 3.4}
+m <- merge(poly, data.frame(grids = r0$ID, r0 = r0$pd_obs.z, cb = cb$pd_obs.z), by = "grids")
+m <- m[is.finite(m$r0) & is.finite(m$cb), ]
+z <- max(abs(c(m$r0, m$cb)))
+par(mfrow = c(1, 2), mar = c(0, 0, 1.5, 3))
+plot(m, "r0", col = hcl.colors(20, "Blue-Red 3"), type = "continuous",
+     range = c(-z, z), border = NA, axes = FALSE, main = "r0")
+plot(m, "cb", col = hcl.colors(20, "Blue-Red 3"), type = "continuous",
+     range = c(-z, z), border = NA, axes = FALSE, main = "curveball")
+```
+
+## Thinning matters for sequential models
+Successive matrices of a chain are almost the same. Without thinning, the null
+values are too similar, the null SD is too small and the effect sizes are too
+large. `PD_ses()` keeps every 100th matrix (`thin = 100`) after a burn-in of
+1,000 steps by default.
+
+```{r, fig.cap = "__Figure 2.__ Null SD of PD in each site from curveball without thinning (thin = 1) against the default (thin = 100). The dashed line is 1:1; points below it have a null SD that is too small.", fig.width = 4, fig.height = 4}
+set.seed(1)
+cb1 <- PD_ses(comm, tree, model = "curveball", reps = 199, thin = 1)
+ok <- cb$pd_rand.sd > 0 & cb1$pd_rand.sd > 0
+par(mar = c(4, 4, 1, 1))
+plot(cb$pd_rand.sd[ok], cb1$pd_rand.sd[ok], log = "xy", pch = 16, col = "#0000004D",
+     xlab = "Null SD, thin = 100", ylab = "Null SD, thin = 1")
+abline(0, 1, lty = 2)
+```
+
+Without thinning, the null SD is far too small and the median effect size is
+much more negative:
+
+```{r}
+median(cb$pd_obs.z, na.rm = TRUE)
+median(cb1$pd_obs.z[is.finite(cb1$pd_obs.z)])
+```
+
+## Speed
+With `fast = FALSE`, every model is simulated with `vegan`, which is useful to
+check the exact routes. On the `africa` data (365 sites, 1,393 species, 999
+null communities, one laptop), the effect sizes were the same (r >= 0.998):
+
+| Model | Exact (s) | vegan simulation (s) |
+|---|---|---|
+| r00 | < 1 | 16 |
+| r0 | 8 | 16 |
+| r1 | 27 | 43 |
+| r2 | 23 | 36 |
+| c0 | < 1 | 17 |
+
+`"curveball"` with the default thinning took 13 s; `"quasiswap"` gave the same
+effect sizes but took about 2 hours for 199 null communities.
+
+## Which model to use?
+- `"r0"` asks whether the species in a site are more or less related than a
+  random draw of the same number of species from the pool.
+- `"curveball"` also keeps common species common and rare species rare, so it is
+  a stricter test. Use it when widespread species are concentrated in a few
+  clades.
+- `"c0"` and `"r00"` do not keep richness, so their effect sizes still track
+  richness. Use them only when that is the question.
+
+## References
+Gotelli, N.J. (2000) Null model analysis of species co-occurrence patterns.
+*Ecology* 81: 2606-2621.
+
+Strona, G., Nappo, D., Boccacci, F., Fattorini, S. & San-Miguel-Ayanz, J.
+(2014) A fast and unbiased procedure to randomize ecological binary matrices
+with fixed row and column totals. *Nature Communications* 5: 4114.

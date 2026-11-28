@@ -42,6 +42,15 @@ navbar:
         href: articles/Benchmark.html
       - text: Fast evolutionary distinctiveness
         href: articles/ed.html
+      - text: Standardized effect size of PD (PD_ses)
+        href: articles/pd-ses.html
+      - text: Standardized effect size of phylogenetic beta diversity (phylobeta_ses)
+        href: articles/phylobeta-ses.html
+      - text: -------
+      - text: Functional diversity with trait probability densities
+        href: articles/tpd.html
+      - text: From occurrence points to range maps (SDM workflow)
+        href: articles/sdm-workflow.html
     news:
       text: Changelog
       href: news/index.html
@@ -52,9 +61,15 @@ articles:
   contents:
   - phyloregion-intro
   - Benchmark
-- title: Phylogenetic diversity
+- title: Phylogenetic and functional diversity
   contents:
   - ed
+  - pd-ses
+  - phylobeta-ses
+  - tpd
+- title: Species distributions
+  contents:
+  - sdm-workflow
 
 reference:
 - title: Community data
@@ -92,14 +107,30 @@ reference:
   - indicators
   - counts
 - title: Functional diversity
-  desc: Functional beta diversity for mixed continuous and categorical traits.
+  desc: Trait probability densities for mixed continuous and categorical traits.
   contents:
+  - tpd_alpha
+  - tpd_beta_core
+  - tpd_groups
+  - tpd_extinction
+  - tpd_space
+  - tpd_response
   - functional_beta
 - title: Species distribution modelling
   desc: From occurrence records to range maps.
   contents:
+  - occ_clean
+  - occ_background
+  - occ_range
   - backg
+  - calib_area
+  - pseudo_occ
   - sdm
+  - sdm_fit
+  - sdm_batch
+  - world_land
+  - dynamic_alphahull
+  - disp_rate
 - title: Phylogenies
   contents:
   - timeslice
@@ -113,13 +144,13 @@ reference:
   - rast_quantile
   - choropleth
   - plot.phyloregion
+  - plot_spatial_membership
   - map_trait
   - nodepie
   - arc_labels
   - hexcols
 - title: Data and utilities
   contents:
-  - plot_pie
   - africa
   - dirpath
   - phyloregion-package

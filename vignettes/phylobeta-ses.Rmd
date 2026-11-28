@@ -1,0 +1,125 @@
+---
+title: "Standardized effect size of phylogenetic beta diversity with phylobeta_ses"
+author: "Barnabas H. Daru"
+date: "`r format(Sys.time(), '%B %d, %Y')`"
+output: rmarkdown::html_vignette
+vignette: >
+   %\VignetteIndexEntry{Standardized effect size of phylogenetic beta diversity with phylobeta_ses}
+   %\VignetteEngine{knitr::rmarkdown}
+   %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7,
+                      fig.height = 3.6, message = FALSE, warning = FALSE)
+```
+
+## Introduction
+Phylogenetic beta diversity measures how much evolutionary history two sites
+do not share. Two sites with different species will usually also have
+different lineages, so phylogenetic turnover mostly follows species turnover.
+To ask whether two sites differ in lineages more or less than expected from
+their species, we compare the observed value with values in null communities.
+The standardized effect size is
+
+$$SES = \frac{\beta_{obs} - \overline{\beta}_{null}}{sd(\beta_{null})}$$
+
+Positive values mean the two sites hold more distinct lineages than expected
+(e.g. a barrier between separate radiations); negative values mean they share
+more lineages than expected (e.g. the same clades replacing each other).
+
+`phylobeta_ses()` computes this for every pair of sites, using sparse
+matrices and keeping only running sums, so memory does not grow with the
+number of null communities.
+
+## Null models
+
+| Model | What is kept | Question |
+|---|---|---|
+| `"tipshuffle"` (default, = `"colwise"`) | which species occur together | is phylogenetic turnover larger or smaller than species turnover? |
+| `"r0"` | site richness | also randomizes species turnover |
+| `"c0"` (= `"rowwise"`) | species frequencies | also randomizes species turnover |
+| `"curveball"`, `"quasiswap"`, ... | richness and frequencies | also randomizes species turnover |
+
+`"tipshuffle"` shuffles species across the tips of the tree. Species turnover
+between every pair of sites stays the same, so this is the null that
+standardizes phylogenetic beta diversity for species beta diversity. The other
+models of `vegan::commsim()` are simulated with `vegan`.
+
+## Data
+We use the woody plants of southern Africa:
+
+```{r}
+library(phyloregion)
+library(terra)
+data(africa)
+comm <- africa$comm
+tree <- africa$phylo
+poly <- vect(system.file("ex/sa.json", package = "phyloregion"))
+dim(comm)
+choose(nrow(comm), 2)   # pairs of sites
+```
+
+## Run the null model
+Here, we use Simpson dissimilarity, which measures turnover independent of
+differences in richness:
+
+```{r}
+set.seed(1)
+pb <- phylobeta_ses(comm, tree, index.family = "simpson", reps = 199)
+names(pb)
+summary(as.vector(pb$phylobeta_obs_z))
+mean(pb$phylobeta_pvalue > 0.975, na.rm = TRUE)   # more turnover than expected
+mean(pb$phylobeta_pvalue < 0.025, na.rm = TRUE)   # less turnover than expected
+```
+
+Each element is a `dist` object, so it can be used like any dissimilarity
+matrix in `phyloregion`.
+
+## Which sites stand out?
+The mean effect size of each site with all others shows where lineages differ
+most from what species turnover alone would predict.
+
+```{r, fig.cap = "__Figure 1.__ Mean standardized effect size of phylogenetic Simpson dissimilarity between each site and all others. Red, sites whose lineages are more distinct than expected from their species; blue, less distinct.", fig.height = 3.6}
+z <- as.matrix(pb$phylobeta_obs_z)
+diag(z) <- NA
+m <- merge(poly, data.frame(grids = rownames(z), z = rowMeans(z, na.rm = TRUE)), by = "grids")
+m <- m[is.finite(m$z), ]
+r <- max(abs(m$z))
+par(mar = c(0, 0, 0, 3))
+plot(m, "z", col = hcl.colors(20, "Blue-Red 3"), type = "continuous",
+     range = c(-r, r), border = NA, axes = FALSE)
+```
+
+## Effect size and distance
+Pairs of nearby sites usually share species and lineages. Plotting the effect
+size against geographic distance shows whether lineages turn over faster than
+species with distance.
+
+```{r, fig.cap = "__Figure 2.__ Standardized effect size of phylogenetic Simpson dissimilarity against the distance between site centroids. The line is a running median.", fig.width = 5, fig.height = 4}
+xy <- crds(centroids(poly[match(rownames(z), poly$grids)]))
+d <- as.vector(dist(xy))
+zz <- as.vector(pb$phylobeta_obs_z)
+ok <- is.finite(zz)
+par(mar = c(4, 4, 1, 1))
+plot(d[ok], zz[ok], pch = 16, cex = 0.3, col = "#0000001A",
+     xlab = "Distance between sites (degrees)", ylab = "SES phylogenetic Simpson")
+o <- order(d[ok])
+lines(d[ok][o], runmed(zz[ok][o], 2001), col = "#B2182B", lwd = 2)
+abline(h = 0, lty = 2)
+```
+
+## Large data
+The old version of `phylobeta_ses()` stored every null value: for 2,000 sites
+and 1,000 null communities this is 2 million pairs x 1,000 values, or 16 GB.
+The new version keeps five running sums per pair (80 MB) and is about twice as
+fast (2,000 sites x 3,000 species, 20 null communities: 15 s vs. 29 s on one
+laptop).
+
+## References
+Baselga, A. (2010) Partitioning the turnover and nestedness components of beta
+diversity. *Global Ecology and Biogeography* 19: 134-143.
+
+Daru, B.H., Elliott, T.L., Park, D.S. & Davies, T.J. (2017) Understanding the
+processes underpinning patterns of phylogenetic regionalization. *Trends in
+Ecology & Evolution* 32: 845-860.

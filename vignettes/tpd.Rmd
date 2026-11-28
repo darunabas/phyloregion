@@ -1,0 +1,519 @@
+---
+title: "Functional diversity with trait probability densities"
+author: "Barnabas H. Daru"
+date: "`r format(Sys.time(), '%B %d, %Y')`"
+output: rmarkdown::html_vignette
+bibliography: phyloregion.bib
+vignette: >
+   %\VignetteIndexEntry{Functional diversity with trait probability densities}
+   %\VignetteEngine{knitr::rmarkdown}
+   %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7,
+                      fig.height = 4, message = FALSE, warning = FALSE)
+```
+
+## Introduction
+
+Species richness counts how many species live in a place. Functional
+diversity asks what those species are like: how tall they grow, whether they
+are trees or herbs, how big their seeds are. Two places can have the same
+number of species but very different traits, and a place can keep its number
+of species while its traits change.
+
+`phyloregion` measures functional diversity with trait probability densities
+[TPD, @Carmona2016]. Each species is a small hill of probability placed at its
+traits in trait space. A grid cell's trait spectrum is the sum of its species'
+hills. From these spectra we get functional alpha diversity for each grid cell,
+functional beta diversity between grid cells, functional regions, and, for a
+whole group of species, the trait spectrum of threatened versus non-threatened
+species and its erosion under extinction scenarios [@Carmona2021].
+
+The functions work with any mix of continuous and categorical traits and use
+the same sparse-matrix approach as `phylobeta`, so they are fast for large
+community matrices.
+
+## 1. Data
+
+We use the `africa` data: a grid-cell × species matrix for woody plants of
+southern Africa, with traits for each species. We use one continuous trait,
+maximum height (log-transformed, because heights are skewed), and one
+categorical trait, growth habit.
+
+```{r}
+library(phyloregion)
+library(terra)
+
+data(africa)
+p <- vect(system.file("ex/sa.json", package = "phyloregion"))
+
+tr <- data.frame(species = africa$trait$species,
+                 height = log10(africa$trait$h_max),
+                 habit = africa$trait$habit)
+head(tr)
+```
+
+The first column must contain the species names. Every other column is used as
+a trait: numeric columns are treated as continuous and character or factor
+columns as categorical. Species with missing values are left out.
+
+## 2. How the trait space is built
+
+* Continuous traits are standardized and become the axes of trait space
+  (a ruler for one trait, a sheet for two, a box for three).
+* Each combination of categories gets its own trait space, so a tree's density
+  never spills into the trait space of herbs.
+* With more than three continuous traits or more than eight combinations of
+  categories, all traits are summarized by two mixed principal component axes.
+* Each species' hill is a normal kernel with a width chosen by `bw.nrd0`, cut so
+  that it keeps 99% of its density (`quantile = 0.99`).
+
+### The trait space as a sand playground
+
+The figure below shows the idea in three dimensions.
+
+1. **The trait playground.** Each plant stands on a big floor, the trait
+   space, at the spot its traits put it. Plants that are alike stand close
+   together.
+2. **Each plant pours one bucket of sand.** Most of the sand lands at the
+   plant's feet and a little around it. This pile is the plant's kernel, and
+   every plant gets the same one bucket.
+3. **Put all the sand together.** Where many plants are alike, the sand makes
+   a hill. The sand landscape is the trait probability density.
+4. **How much floor has sand?** The floor covered by sand is functional
+   richness. Half of the sand sits on the red part: the hotspots.
+5. **Look down from the sky.** Seen from above, the landscape becomes the map
+   that `plot(tpd_space(...))` draws (section 8).
+6. **Paint the floor with a question,** for example which kinds of plants are
+   in danger. This is the map that `tpd_response()` draws.
+
+```{r sand, echo = FALSE, fig.width = 9.6, fig.height = 6, fig.cap = "The trait space as a sand playground."}
+concept_sand <- function() {
+  n <- 61
+  gx <- seq(-3.5, 3.5, length.out = n); gy <- gx
+  # plants: x = how tall, y = how big the leaves (both standardized)
+  pl <- data.frame(
+    kind = c("tree", "tree", "tree", "shrub", "shrub", "herb", "herb", "herb"),
+    x = c(1.9, 2.3, 1.6, 0.1, -0.4, -2.0, -1.6, -2.3),
+    y = c(1.2, 1.6, 1.8, -0.2, 0.3, -1.5, -1.9, -1.1))
+  pl$h <- c(tree = 1.0, shrub = 0.55, herb = 0.28)[pl$kind]
+  colp <- c(tree = "#2D6A4F", shrub = "#74A84A", herb = "#B5C93B")
+  bw <- 0.55
+  pile <- function(i) outer(dnorm(gx, pl$x[i], bw), dnorm(gy, pl$y[i], bw)) * diff(gx[1:2])^2
+  P <- lapply(seq_len(nrow(pl)), pile)
+  S <- Reduce(`+`, P) / nrow(pl)                    # one bucket in total
+  zmax <- max(S) * 1.15
+  fac <- function(M) (M[-1, -1] + M[-1, -n] + M[-n, -1] + M[-n, -n]) / 4
+  sand <- colorRampPalette(c("#F6E7C1", "#E2C28A", "#B98A4E", "#8A5A2B"))(100)
+  floorcol <- "#EEF2E6"
+  ang <- list(theta = 35, phi = 28, expand = 0.55, r = 4, border = NA, box = FALSE, shade = 0.18, ltheta = -60)
+  draw <- function(z, col, main, sub) {
+    pm <- do.call(persp, c(list(x = gx, y = gy, z = z, zlim = c(0, zmax), col = col), ang))
+    # floor edge and axis names
+    e <- trans3d(c(-3.5, 3.5, 3.5, -3.5, -3.5), c(-3.5, -3.5, 3.5, 3.5, -3.5), 0, pm)
+    lines(e, col = "grey55")
+    a1 <- trans3d(c(-3.5, 3.5), -3.5, 0, pm); arrows(a1$x[1], a1$y[1], a1$x[2], a1$y[2], length = 0.07, col = "grey30")
+    a2 <- trans3d(3.5, c(-3.5, 3.5), 0, pm); arrows(a2$x[1], a2$y[1], a2$x[2], a2$y[2], length = 0.07, col = "grey30")
+    t1 <- trans3d(0, -4.3, 0, pm); text(t1, "taller plants", cex = 0.8, col = "grey25")
+    t2 <- trans3d(4.4, 0, 0, pm); text(t2, "bigger leaves", cex = 0.8, col = "grey25", srt = 58)
+    title(main, cex.main = 1.05, font.main = 2, line = -0.6, adj = 0.04)
+    mtext(sub, side = 1, line = 0.9, cex = 0.66, col = "grey20")
+    pm
+  }
+  plants <- function(pm, on = NULL) {
+    for (i in seq_len(nrow(pl))) {
+      z0 <- if (is.null(on)) 0 else on[which.min(abs(gx - pl$x[i])), which.min(abs(gy - pl$y[i]))]
+      top <- z0 + pl$h[i] * zmax * (if (is.null(on)) 0.75 else 0.5)
+      b <- trans3d(pl$x[i], pl$y[i], z0, pm); t <- trans3d(pl$x[i], pl$y[i], top, pm)
+      segments(b$x, b$y, t$x, t$y, col = "#6B4F2A", lwd = 2)
+      points(t, pch = 21, bg = colp[pl$kind[i]], col = "white", cex = 1 + 2.2 * pl$h[i], lwd = 0.8)
+    }
+  }
+  op <- par(mfrow = c(2, 3), mar = c(2.8, 0.2, 1.8, 0.2), oma = c(0, 0, 0, 0))
+  on.exit(par(op))
+  # 1
+  pm <- draw(matrix(0, n, n), floorcol, "1. The trait playground",
+             "Each plant stands where its traits put it.\nPlants that are alike stand close together.")
+  plants(pm)
+  legend("topright", c("tree", "shrub", "herb"), pch = 21, pt.bg = colp, pt.cex = c(2.6, 1.9, 1.4),
+         bty = "n", cex = 0.8, inset = c(0.02, 0.06))
+  # 2 each plant's own pile, colored by plant kind
+  M <- do.call(pmax, P) / nrow(pl)
+  who <- apply(simplify2array(lapply(P, fac)), 1:2, which.max)
+  cl <- matrix(colorRampPalette(c(floorcol, "#E2C28A"))(3)[2], n - 1, n - 1)
+  tint <- c(tree = "#C9A46A", shrub = "#D9BC80", herb = "#E8D29E")
+  cl[] <- tint[pl$kind[who]]
+  cl[fac(M) < 0.02 * max(M)] <- floorcol
+  pm <- draw(M, cl, "2. Each plant pours one bucket of sand",
+             "Most sand lands at the plant's feet, a little around it.\nEvery plant gets the same one bucket.")
+  plants(pm, M)
+  # 3 all the sand together
+  F <- fac(S)
+  cl <- sand[pmax(1, ceiling(99 * F / max(F)) + 1)]
+  cl[F < 0.01 * max(F)] <- floorcol
+  pm <- draw(S, cl, "3. Put all the sand together",
+             "Where many plants are alike, the sand makes a hill.\nThis sand landscape is the trait space.")
+  plants(pm, S)
+  # 4 floor covered and the densest half
+  o <- order(S, decreasing = TRUE); q <- S; q[o] <- cumsum(S[o]) / sum(S)
+  Q <- fac(q)
+  cl <- matrix(floorcol, n - 1, n - 1)
+  cl[Q <= 0.99] <- "#F3D9A0"; cl[Q <= 0.5] <- "#D9572B"
+  pm <- draw(S, cl, "4. How much floor has sand?",
+             "All the sand covers this much floor: functional richness.\nHalf of the sand sits on the red part: the hotspots.")
+  plants(pm, S)
+  # 5 from the sky
+  par(mar = c(4.4, 2.2, 2.6, 0.8), mgp = c(0.6, 0.4, 0))
+  image(gx, gy, ifelse(q > 0.99, NA, q), col = rev(colorRampPalette(c("white", "yellow", "red"), space = "Lab")(100)),
+        zlim = c(0, 1), asp = 1, xlab = "taller plants", ylab = "bigger leaves", axes = FALSE, xlim = c(-3.5, 3.5))
+  box(col = "grey60")
+  contour(gx, gy, q, levels = c(0.5, 0.99), add = TRUE, lwd = 1.5, labcex = 0.6)
+  points(pl$x, pl$y, pch = 21, bg = colp[pl$kind], col = "white", cex = 0.8 + 1.4 * pl$h)
+  title("5. Look down from the sky", cex.main = 1.05, adj = 0.04, line = 1)
+  mtext("Red = lots of sand. The lines mark half and almost all\nof the sand. This is the map that plot(tpd_space(...)) draws.",
+        side = 1, line = 3.1, cex = 0.62, col = "grey20")
+  # 6 paint the floor by a question
+  danger <- plogis(-1.2 + 1.3 * outer(-gx, rep(1, n)) + 0.6 * outer(rep(1, n), -gy))
+  image(gx, gy, ifelse(q > 0.999, NA, danger), col = hcl.colors(100, "viridis", rev = TRUE), zlim = c(0, 1),
+        asp = 1, xlab = "taller plants", ylab = "bigger leaves", axes = FALSE, xlim = c(-3.5, 3.5))
+  box(col = "grey60")
+  contour(gx, gy, ifelse(q > 0.999, NA, danger), levels = seq(0.1, 0.9, 0.2), add = TRUE, lwd = 0.5, labcex = 0.55)
+  points(pl$x, pl$y, pch = 21, bg = colp[pl$kind], col = "white", cex = 0.8 + 1.4 * pl$h)
+  title("6. Paint the floor with a question", cex.main = 1.05, adj = 0.04, line = 1)
+  mtext("For example: which kinds of plants are in danger?\nDark = more danger. This is what tpd_response() draws.",
+        side = 1, line = 3.1, cex = 0.62, col = "grey20")
+}
+concept_sand()
+```
+
+### From the playground to map squares and pairs of squares
+
+The same sand works for every grid cell on a map, and for comparing two
+grid cells. The figure below is made with `phyloregion` itself, so every
+landscape and number in it is what the functions return.
+
+* **Each map square gets its own sand landscape** (panels 2–4). The square's
+  plants pour their sand together, and the square ends up with exactly one
+  bucket. For all squares at once this is one multiplication of the community
+  matrix by the plants' sand piles, the same trick `phylobeta` uses. From each
+  landscape, `tpd_alpha` reads functional richness (how much floor has sand),
+  evenness (whether the sand is spread out evenly) and redundancy (how many
+  plants could leave while the floor stays covered).
+* **Two squares are compared by their sand** (panels 5–7). `tpd_beta` measures
+  how much sand the two landscapes share. Whatever is not shared is split in
+  two: sand on floor that only one square uses (`beta.unique`, like turnover)
+  and sand on the same floor but piled differently (`beta.nested`, like
+  nestedness). The forest and the woodland use almost the same floor, so they
+  differ mostly by how the sand is piled. The forest and the meadow use
+  different floor, so they differ mostly by unique floor.
+
+```{r cells, echo = FALSE, fig.width = 10.4, fig.height = 5.4, fig.cap = "From the sand playground to functional alpha (each map square) and functional beta (pairs of squares)."}
+concept_cells <- function() {
+  pl <- data.frame(
+    species = c("tree1", "tree2", "tree3", "shrub1", "shrub2", "herb1", "herb2", "herb3"),
+    kind = c("tree", "tree", "tree", "shrub", "shrub", "herb", "herb", "herb"),
+    height = c(1.9, 2.3, 1.6, 0.1, -0.4, -2.0, -1.6, -2.3),
+    leaf = c(1.2, 1.6, 1.8, -0.2, 0.3, -1.5, -1.9, -1.1))
+  colp <- c(tree = "#2D6A4F", shrub = "#74A84A", herb = "#B5C93B")
+  cells <- list(Forest = c("tree1", "tree2", "tree3", "shrub1"),
+                Woodland = c("tree1", "shrub1", "shrub2"),
+                Meadow = c("herb1", "herb2", "herb3", "shrub2"))
+  comm <- Matrix::sparseMatrix(rep(seq_along(cells), lengths(cells)),
+                               match(unlist(cells), pl$species), x = 1,
+                               dims = c(length(cells), nrow(pl)),
+                               dimnames = list(names(cells), pl$species))
+  tr <- pl[, c("species", "height", "leaf")]
+  bins <- 60; bw <- c(0.3, 0.3)
+  trm <- tr[, -1, drop = FALSE]
+  rownames(trm) <- tr$species
+  T <- suppressMessages(phyloregion:::tpd_community(comm, trm, bins = bins, bw = bw))$Matrix
+  land <- lapply(seq_len(nrow(T)), function(i) matrix(as.numeric(T[i, ]), bins, bins))
+  names(land) <- rownames(T)
+  fa <- suppressMessages(tpd_alpha(comm, tr, bins = bins, bw = bw))
+  fb <- suppressMessages(tpd_beta(comm, tr, bins = bins, bw = bw))
+  B <- lapply(fb, as.matrix)
+  # grid in the (standardized) trait units used by tpd_community
+  a <- scale(as.matrix(tr[, -1]))
+  mids <- lapply(1:2, function(j) seq(min(a[, j]) - 3 * bw[j], max(a[, j]) + 3 * bw[j], length.out = bins))
+  zmax <- max(unlist(land)) * 1.1
+  floorcol <- "#EEF2E6"
+  cellcol <- c(Forest = "#B9803F", Woodland = "#5B8DB8", Meadow = "#C25B7A")
+  fac <- function(M) (M[-1, -1] + M[-1, -bins] + M[-bins, -1] + M[-bins, -bins]) / 4
+  ang <- list(theta = 35, phi = 30, expand = 0.6, r = 4, border = NA, box = FALSE, shade = 0.18, ltheta = -60)
+  frame3d <- function(z, col, main, sub) {
+    pm <- do.call(persp, c(list(x = mids[[1]], y = mids[[2]], z = z, zlim = c(0, zmax), col = col), ang))
+    r1 <- range(mids[[1]]); r2 <- range(mids[[2]])
+    lines(trans3d(r1[c(1, 2, 2, 1, 1)], r2[c(1, 1, 2, 2, 1)], 0, pm), col = "grey55")
+    text(trans3d(mean(r1), r2[1] - 0.12 * diff(r2), 0, pm), "taller plants", cex = 0.7, col = "grey25")
+    text(trans3d(r1[2] + 0.12 * diff(r1), mean(r2), 0, pm), "bigger leaves", cex = 0.7, col = "grey25", srt = 58)
+    title(main, cex.main = 0.98, font.main = 2, line = -0.4, adj = 0.04)
+    mtext(sub, side = 1, line = 1.7, cex = 0.6, col = "grey20")
+    pm
+  }
+  stand <- function(pm, sp, z) {
+    for (s in sp) {
+      i <- match(s, pl$species)
+      x <- a[i, 1]; y <- a[i, 2]
+      z0 <- z[which.min(abs(mids[[1]] - x)), which.min(abs(mids[[2]] - y))]
+      h <- c(tree = 1, shrub = 0.55, herb = 0.3)[pl$kind[i]] * zmax * 0.35
+      b <- trans3d(x, y, z0, pm); t <- trans3d(x, y, z0 + h, pm)
+      segments(b$x, b$y, t$x, t$y, col = "#6B4F2A", lwd = 1.6)
+      points(t, pch = 21, bg = colp[pl$kind[i]], col = "white", cex = 0.9 + 1.4 * h / (zmax * 0.35))
+    }
+  }
+  op <- par(mfrow = c(2, 4), mar = c(3.2, 0.3, 1.8, 0.3))
+  on.exit(par(op))
+
+  # A. the map: three grid cells and their plants
+  par(mar = c(2.6, 1, 1.8, 1))
+  plot(0, 0, type = "n", xlim = c(0, 3.2), ylim = c(-0.3, 1.25), axes = FALSE, xlab = "", ylab = "", asp = 1)
+  for (k in seq_along(cells)) {
+    x0 <- (k - 1) * 1.08
+    rect(x0, 0, x0 + 1, 1, col = adjustcolor(cellcol[k], 0.14), border = cellcol[k], lwd = 2)
+    text(x0 + 0.5, 1.08, names(cells)[k], cex = 0.85, font = 2, col = cellcol[k])
+    sp <- cells[[k]]
+    xs <- x0 + seq(0.2, 0.8, length.out = length(sp))
+    kd <- pl$kind[match(sp, pl$species)]
+    hh <- c(tree = 0.55, shrub = 0.35, herb = 0.2)[kd]
+    segments(xs, 0.15, xs, 0.15 + hh, col = "#6B4F2A", lwd = 1.6)
+    points(xs, 0.15 + hh, pch = 21, bg = colp[kd], col = "white", cex = c(tree = 2.2, shrub = 1.7, herb = 1.3)[kd])
+  }
+  title("1. Three squares on the map", cex.main = 0.98, adj = 0.04, line = 0.2)
+  mtext("Each map square has its own plants.\nThe same plant can live in more than one square.", side = 1, line = 0.6, cex = 0.6, col = "grey20")
+
+  # B-D. each cell's own sand landscape (alpha)
+  par(mar = c(3.2, 0.3, 1.8, 0.3))
+  for (k in seq_along(cells)) {
+    nm <- names(cells)[k]; z <- land[[nm]]; F <- fac(z)
+    sandk <- colorRampPalette(c("#F6EBD3", cellcol[k]))(100)
+    cl <- sandk[pmax(1, ceiling(99 * F / max(F)) + 1)]; cl[F <= 0] <- floorcol
+    r <- fa[fa$grids == nm, ]
+    pm <- frame3d(z, cl, paste0(k + 1, ". ", nm, ": its own sand"),
+                  sprintf("Its plants mix their sand into one bucket.\nFloor covered (FRic) %.1f, evenness (FEve) %.2f,\nspare plants (FRed) %.1f",
+                          r$FRic, r$FEve, r$FRed))
+    stand(pm, cells[[k]], z)
+  }
+
+  # E-F. pairs of cells: shared sand
+  pair <- function(i, j, n) {
+    zi <- land[[i]]; zj <- land[[j]]
+    Fi <- fac(zi); Fj <- fac(zj)
+    cl <- matrix(floorcol, bins - 1, bins - 1)
+    cl[Fi > 0 & Fj <= 0] <- cellcol[i]
+    cl[Fj > 0 & Fi <= 0] <- cellcol[j]
+    cl[Fi > 0 & Fj > 0] <- "#6E5A9E"
+    tot <- B$beta.total[i, j]; un <- B$beta.unique[i, j]; ne <- B$beta.nested[i, j]
+    cl[Fi > 0 & Fj > 0] <- "#8C7BB8"
+    cl[Fi > 0 & Fj <= 0] <- adjustcolor(cellcol[i], 0.9)
+    pm <- frame3d(zi, cl, paste0(n, ". ", i, " vs ", j),
+                  sprintf("Solid: %s's sand. Net: %s's sand. Purple floor: both.\nShared sand %.0f%%. Different %.2f = only-one floor %.2f\n+ piled differently %.2f",
+                          i, j, 100 * (1 - tot), tot, un, ne))
+    # the other square's sand as a see-through net, on the same view
+    par(new = TRUE)
+    k <- seq(1, bins, by = 2)
+    zn <- zj[k, k]; zn[zn <= 0] <- NA
+    do.call(persp, c(list(x = mids[[1]][k], y = mids[[2]][k], z = zn, zlim = c(0, zmax), col = NA),
+                     modifyList(ang, list(border = adjustcolor(cellcol[j], 0.85), shade = NA, lwd = 0.5))))
+    legend("topright", c(paste("only", i), paste("only", j), "both", paste(j, "(net)")),
+           fill = c(cellcol[i], cellcol[j], "#8C7BB8", NA), border = c(NA, NA, NA, cellcol[j]),
+           bty = "n", cex = 0.62, inset = c(0, 0.06))
+  }
+  pair("Forest", "Woodland", 5)
+  pair("Forest", "Meadow", 6)
+
+  # G. the beta split for all pairs
+  par(mar = c(3.4, 6.2, 2.4, 1))
+  pr <- rbind(c("Forest", "Woodland"), c("Woodland", "Meadow"), c("Forest", "Meadow"))
+  M <- t(apply(pr, 1, function(p) c(B$beta.unique[p[1], p[2]], B$beta.nested[p[1], p[2]])))
+  rownames(M) <- paste(pr[, 1], "vs\n", pr[, 2])
+  barplot(t(M), horiz = TRUE, las = 1, xlim = c(0, 1), col = c("#C9A227", "#9E9AC8"), border = NA,
+          cex.names = 0.7, xlab = "how different (0 = same sand, 1 = no sand shared)", cex.lab = 0.65, cex.axis = 0.7)
+  legend("bottomright", c("only-one floor (beta.unique)", "piled differently (beta.nested)"),
+         fill = c("#C9A227", "#9E9AC8"), border = NA, bty = "n", cex = 0.6)
+  title("7. How different are two squares?", cex.main = 0.98, adj = 0, line = 0.8)
+
+  # H. reading guide
+  par(mar = c(1, 0.6, 1.8, 0.6))
+  plot.new()
+  title("8. What the numbers mean", cex.main = 0.98, adj = 0.04, line = 0.2)
+  txt <- c("tpd_alpha (one square):",
+           "  FRic = how much floor has sand",
+           "  FEve = is the sand spread out evenly?",
+           "  FRed = how many plants could leave",
+           "         and the floor stays covered",
+           "",
+           "tpd_beta (two squares):",
+           "  beta.total = 1 - shared sand",
+           "  beta.unique = sand on floor that",
+           "         only one square uses",
+           "  beta.nested = same floor, but the",
+           "         sand is piled differently")
+  text(0.02, seq(0.92, 0.06, length.out = length(txt)), txt, adj = 0, cex = 0.72, family = "mono")
+}
+concept_cells()
+```
+
+## 3. Functional alpha diversity
+
+```{r}
+fa <- tpd_alpha(africa$comm, tr)
+head(fa)
+```
+
+`tpd_alpha` returns one row per grid cell:
+
+* `SR`: species richness
+* `FRic`: functional richness, the volume of trait space occupied
+* `FEve`: functional evenness, how evenly the density is spread
+* `FRed`: functional redundancy, the average number of extra species sharing
+  the same traits
+* `CWM_height`: community-weighted mean of each continuous trait
+* `share_`: share of each category
+
+Map them with the grid-cell polygons:
+
+```{r, fig.height = 3.2}
+m <- merge(p, fa, by = "grids")
+par(mfrow = c(1, 3), mar = c(1, 1, 2, 3))
+plot(m, "FRic", main = "FRic", axes = FALSE, border = NA,
+     col = hcl.colors(20, "YlOrRd", rev = TRUE))
+plot(m, "FEve", main = "FEve", axes = FALSE, border = NA,
+     col = hcl.colors(20, "YlOrRd", rev = TRUE))
+plot(m, "FRed", main = "FRed", axes = FALSE, border = NA,
+     col = hcl.colors(20, "YlOrRd", rev = TRUE))
+```
+
+## 4. Functional beta diversity
+
+`tpd_beta` compares the trait spectra of every pair of grid cells. The total
+dissimilarity is one minus their overlap. It is split into two parts
+[@Carmona2016]:
+
+* `beta.unique`: density in trait space used by only one of the two grid cells
+  (like turnover)
+* `beta.nested`: different amounts of density in trait space used by both
+  (like nestedness)
+
+```{r}
+fb <- tpd_beta(africa$comm, tr)
+sapply(fb, function(d) round(mean(d), 3))
+```
+
+`tpd_beta_core` returns the shared and unshared parts of each pair, in the same
+way as `phylobeta_core`.
+
+## 5. Functional regions
+
+Functional beta diversity can be used like any other beta diversity in
+`phyloregion`. Grid cells with very few species look completely different from
+everything else, so we keep grid cells with at least 10 species before
+clustering.
+
+```{r, fig.height = 4.5}
+keep <- fa$grids[fa$SR >= 10]
+fbk <- as.dist(as.matrix(fb$beta.total)[keep, keep])
+fr <- phyloregion(fbk, k = 5, pol = p)
+plot(fr)
+```
+
+## 6. Trait spectra of groups: threatened versus non-threatened
+
+Instead of grid cells, we can compare groups of species, as
+@Carmona2021 did for the global spectra of plants and vertebrates.
+`tpd_groups` turns a vector of group labels into a groups × species matrix
+that can be used in `tpd_alpha` and `tpd_beta`.
+
+```{r}
+status <- ifelse(africa$IUCN$IUCN %in% c("CR", "EN", "VU"),
+                 "threatened", "not_threatened")
+names(status) <- africa$IUCN$Species
+g <- tpd_groups(status)
+rowSums(g)
+
+tpd_alpha(g, tr)[, c("grids", "SR", "FRic", "FRed", "CWM_height")]
+round(as.matrix(tpd_beta(g, tr)$beta.total), 3)
+```
+
+In this example, threatened species are on average shorter (a smaller
+`CWM_height`) and occupy a part of the trait space that differs from the
+spectrum of non-threatened species.
+
+## 7. Extinction scenarios
+
+`tpd_extinction` removes species at random according to their extinction
+probabilities, many times, and compares the trait spectrum before and after.
+As a null model, the same number of species is removed completely at random.
+The probabilities below are hypothetical values for each IUCN category; use
+probabilities suited to your question.
+
+```{r}
+pr <- c(LC = 0.001, NT = 0.01, VU = 0.1, EN = 0.5, CR = 0.9)
+prob <- setNames(pr[africa$IUCN$IUCN], africa$IUCN$Species)
+set.seed(1)
+ex <- tpd_extinction(tr, prob, nsim = 50)
+ex$summary[ex$summary$quantity %in% c("lost", "FRic", "overlap"), ]
+```
+
+If the overlap with the current spectrum is lower for extinctions than for
+random losses of the same number of species, extinctions are reorganizing the
+trait spectrum more than expected by chance.
+
+## 8. The global trait space and what lives where in it
+
+`tpd_space` draws the functional spectrum of a whole set of species, as in
+Fig. 1 of @Carmona2021. The traits are summarized by two principal components.
+The color shows how densely species fill each part of the space: red for the
+most crowded parts, white for the edges. The thick lines hold 50% (the
+hotspots) and 99% of the species density. Arrows show the direction and
+weight of each trait, and the legend gives the area of space occupied, in
+squared standard deviations.
+
+Here we add seed size (log-transformed) to height and habit. Only species with
+all three traits are used.
+
+```{r, fig.width = 6, fig.height = 4.6}
+tr3 <- data.frame(species = africa$trait$species,
+                  height = log10(africa$trait$h_max),
+                  seed = log10(africa$trait$seed_size),
+                  habit = africa$trait$habit)
+s <- tpd_space(tr3)
+s$occupied
+plot(s, main = "Woody plants of southern Africa")
+```
+
+To compare a subset of species, such as the threatened ones, draw it in the
+same space with `species`:
+
+```{r, fig.width = 6, fig.height = 4.6}
+thr <- africa$IUCN$Species[africa$IUCN$IUCN %in% c("CR", "EN", "VU")]
+plot(s, species = thr, points = TRUE, main = "Threatened species")
+```
+
+`tpd_response` asks where in the trait space a property is common, as in
+Fig. 2 of @Carmona2021. It fits a generalized additive model (`mgcv::gam`) of
+the property against the two axes, and maps the prediction inside the space
+occupied by species with known values. The gray line is the 0.99 contour of
+those species, and the red line marks the average value (here, the share of
+threatened species).
+
+```{r, fig.width = 6, fig.height = 4.6, eval = requireNamespace("mgcv", quietly = TRUE)}
+threat <- setNames(as.numeric(africa$IUCN$IUCN %in% c("CR", "EN", "VU")),
+                   africa$IUCN$Species)
+r <- tpd_response(s, threat)
+plot(r, title = "Predicted\nthreat", main = "Risk of being threatened")
+```
+
+Only a few species have both the traits and a threat category, so this
+example is only a demonstration (it needs the `mgcv` package). Use the response that matters to your
+question: any 0/1 property with `family = binomial()`, or a continuous one
+with `family = gaussian()`.
+
+## Session info
+
+```{r}
+sessionInfo()
+```
+
+## References

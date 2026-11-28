@@ -62,11 +62,17 @@ A list with the following objects:
 \itemize{
   \item \code{ensemble_raster} The ensembled raster that predicts
   the potential species distribution based on the algorithms selected.
-  \item \code{data} The dataframe of occurrences used to implement the model.
+  \item \code{data} Model evaluation statistics: true skill statistic
+  (\code{TSS}), area under the curve (\code{AUC}) and the threshold that
+  maximizes sensitivity plus specificity (\code{thresh}); for a single
+  algorithm also the Boyce index (\code{boyce}). With
+  \code{algorithm = "all"}, the median across algorithms.
   \item \code{polygon} Map polygons of the predicted distributions
   analogous to extent-of-occurrence range polygon.
   \item \code{indiv_models} Raster layers for the separate models that
   predict the potential species distribution.
+  \item \code{raw_habitatsuit} Continuous habitat suitability before
+  thresholding, one layer per algorithm.
 }
 }
 \description{
@@ -74,6 +80,12 @@ This function computes species distribution models using
 two modelling algorithms: generalized linear models,
 and maximum entropy (only if \code{rJava} is available).
 Note: this is an experimental function, and may change in the future.
+}
+\details{
+\code{sdm} is superseded by \code{\link{sdm_fit}}, part of a full workflow
+from occurrence points to range maps (see
+\code{vignette("sdm-workflow", package = "phyloregion")}). \code{sdm} is
+kept so that existing code still runs.
 }
 \examples{
 \donttest{
@@ -100,4 +112,7 @@ Leitão, P.J., Park, D.S., Peterson, A.T., Rapacciuolo, G., Schmatz, D.R.,
 Schröder, B., Serra‐Diaz, J.M., Thuiller, W., Yates, K.L., Zimmermann, N.E.
 and Merow, C. (2020), A standard protocol for reporting species distribution
 models. \emph{Ecography}, \strong{43}: 1261-1277.
+}
+\seealso{
+\code{\link{sdm_fit}}, \code{\link{sdm_batch}}
 }
