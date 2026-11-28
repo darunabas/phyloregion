@@ -1,8 +1,18 @@
 url: https://phyloregion.com/
 destination: docs
+
 template:
-  params:
-    bootswatch: flatly
+  bootstrap: 5
+  light-switch: true
+  bslib:
+    primary: "#1b6e3a"
+    link-color: "#1b6e3a"
+    navbar-bg: "#14532b"
+    base_font: {google: "Inter"}
+    heading_font: {google: "Inter"}
+    code_font: {google: "JetBrains Mono"}
+    border-radius: "0.6rem"
+
 authors:
   Barnabas H. Daru:
     href: https://darulab.org/
@@ -10,19 +20,132 @@ authors:
     href: https://github.com/piyalkarum/
   Klaus Schliep:
     href: https://kschliep.netlify.app/
+
+home:
+  sidebar:
+    structure: [links, citation, license, authors, dev]
+
 navbar:
+  structure:
+    left:  [intro, reference, articles, news]
+    right: [search, github, lightswitch]
   components:
+    intro:
+      text: Get started
+      href: articles/phyloregion-intro.html
     articles:
       text: Vignettes
       menu:
-      - text: 'Vig 1: An introduction to the phyloregion package'
+      - text: An introduction to phyloregion
         href: articles/phyloregion-intro.html
-      - text: 'Vig 2: Benchmarking phyloregion'
+      - text: Benchmarking phyloregion
         href: articles/Benchmark.html
-      - text: 'Vig 3: Fast Evolutionary Distinctiveness'
+      - text: Fast evolutionary distinctiveness
         href: articles/ed.html
-
-      - text: 'Vig 4: Functional diversity with trait probability densities'
+      - text: -------
+      - text: Functional diversity with trait probability densities
         href: articles/tpd.html
-      - text: 'Vig 5: From occurrence points to range maps'
+      - text: From occurrence points to range maps (SDM workflow)
         href: articles/sdm-workflow.html
+    news:
+      text: Changelog
+      href: news/index.html
+
+articles:
+- title: Getting started
+  navbar: ~
+  contents:
+  - phyloregion-intro
+  - Benchmark
+- title: Phylogenetic and functional diversity
+  contents:
+  - ed
+  - tpd
+- title: Species distributions
+  contents:
+  - sdm-workflow
+
+reference:
+- title: Community data
+  desc: Build and convert site-by-species matrices from points, polygons and rasters.
+  contents:
+  - fishnet
+  - rast2comm
+  - read.community
+  - long2sparse
+  - match_phylo_comm
+  - selectbylocation
+  - random_species
+  - plot.sparse
+- title: Phylogenetic diversity and endemism
+  desc: Fast alpha-diversity measures on large trees.
+  contents:
+  - PD
+  - PD_ses
+  - phylo_endemism
+  - weighted_endemism
+  - evol_distinct
+  - EDGE
+- title: Beta diversity and regionalization
+  desc: Compositional turnover and biogeographic regions.
+  contents:
+  - beta_core
+  - phylobeta_core
+  - phylobeta_ses
+  - unifrac
+  - mean_dist
+  - phyloregion
+  - optimal_phyloregion
+  - select_linkage
+  - fitgom
+  - indicators
+  - counts
+- title: Functional diversity
+  desc: Trait probability densities for mixed continuous and categorical traits.
+  contents:
+  - tpd_alpha
+  - tpd_beta_core
+  - tpd_groups
+  - tpd_extinction
+  - tpd_space
+  - tpd_response
+  - functional_beta
+- title: Species distribution modelling
+  desc: From occurrence records to range maps.
+  contents:
+  - occ_clean
+  - occ_background
+  - occ_range
+  - backg
+  - calib_area
+  - pseudo_occ
+  - sdm
+  - sdm_fit
+  - sdm_batch
+  - world_land
+  - dynamic_alphahull
+  - disp_rate
+- title: Phylogenies
+  contents:
+  - timeslice
+  - get_clades
+  - collapse_range
+  - phylobuilder
+  - tree_sampler
+- title: Mapping and visualization
+  contents:
+  - coldspots
+  - rast_quantile
+  - choropleth
+  - plot.phyloregion
+  - plot_spatial_membership
+  - map_trait
+  - nodepie
+  - arc_labels
+  - hexcols
+- title: Data and utilities
+  contents:
+  - africa
+  - dirpath
+  - phyloregion-package
+  - reexports
