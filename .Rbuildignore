@@ -5,7 +5,6 @@
 ^\.github$
 ^docs$
 ^_pkgdown\.yml$
-^inst/extdata$
 ^vignettes/Benchmark_cache$
 ^pkgdown$
 .DS_Store

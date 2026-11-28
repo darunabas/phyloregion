@@ -1,142 +1,66 @@
-.invalid <- function(x) {
-  if (missing(x) || is.null(x) || length(x) == 0)
-    return(TRUE)
-  if (is.list(x))
-    return(all(vapply(x, .invalid, FALSE)))
-  else if (is.vector(x))
-    return(all(is.na(x)))
-  else return(FALSE)
+# Explained variance for k = 1, ..., K clusters of a dendrogram, read straight
+# from the dist object (never expanded to a full matrix). The within-cluster
+# sum of squares of a cluster C is sum(d^2 within C) / |C|. Going from k to
+# k + 1 clusters splits one cluster in two, so only the rows of the smaller
+# half are read.
+
+# squared distances from site i to every site (one row of the dist object)
+.d2_row <- function(d, n, i) {
+  j <- seq_len(n)
+  lo <- j < i
+  hi <- j > i
+  r <- numeric(n)
+  r[lo] <- d[n * (j[lo] - 1) - j[lo] * (j[lo] - 1) / 2 + i - j[lo]]
+  r[hi] <- d[n * (i - 1) - i * (i - 1) / 2 + j[hi] - i]
+  r^2
 }
 
-
-.count.observation <- function(dist.obj) {
-  nrow(as.matrix(dist.obj))
-}
-
-
-.PairwiseDistanceMatrixToVariance <- function(dist.obj) {
-  mean(dist.obj**2) / 2
-}
-
-
-.retrieveDistanceMatrix <- function(dist.obj, indexVector) {
-  as.dist(as.matrix(dist.obj)[indexVector, indexVector])
-}
-
-
-.tssByDistanceMatrix <- function(dist.obj) {
-  n <- nrow(as.matrix(dist.obj))
-  .PairwiseDistanceMatrixToVariance(dist.obj) * (n - 1)
-}
-
-
-.wssByDistanceMatrix <- function(dist.obj, indexVector) {
-  n <- length(indexVector)
-  if (n > 1) {
-    i.dist.obj <- .retrieveDistanceMatrix(dist.obj, indexVector)
-    .PairwiseDistanceMatrixToVariance(i.dist.obj) * (n - 1)
-  } else if (n == 1) {
-    return(0)
-  } else {
-    return(NA)
+# sum of squared distances within a and between a and b
+.d2_sums <- function(d, n, a, b) {
+  s <- c(within = 0, between = 0)
+  for (i in a) {
+    r <- .d2_row(d, n, i)
+    s <- s + c(sum(r[a]) / 2, sum(r[b]))
   }
+  s
 }
 
-
-.totwssByDistanceMatrix <- function(dist.obj, clusters) {
-  cluster <- c()
-  wss <- c()
-  totwss <- 0
-  for (i.cluster in unique(clusters)) {
-    indexVector <- which(clusters == i.cluster)
-    i.wss <- .wssByDistanceMatrix(dist.obj, indexVector)
-    cluster <- c(cluster, i.cluster)
-    wss <- c(wss, i.wss)
-    ##     print(cluster)
-    ##     print(indexVector)
-    ##     print(i.wss)
+# sum of squared distances, in chunks to save memory
+.d2_total <- function(d, chunk = 1e7) {
+  s <- 0
+  for (i in seq(1, length(d), by = chunk)) {
+    v <- d[i:min(length(d), i + chunk - 1)]
+    s <- s + sum(v * v)
   }
-  totwss <- sum(wss)
-  return(list(cluster = cluster, wss = wss, totwss = totwss))
+  s
 }
 
-
-.bssByDistanceMatrix <- function(dist.obj, clusters) {
-  totwss <- .totwssByDistanceMatrix(dist.obj, clusters)$totwss
-  tss <- .tssByDistanceMatrix(dist.obj)
-  totbss <- tss - totwss
-  ##   print(tss)
-  ##   print(bss)
-  return(list(totbss = totbss))
-}
-
-css <- function(dist.obj, clusters) {
-  if (!(is.integer(clusters) & length(clusters) == .count.observation(dist.obj))) {
-    stop("`clusters' should be a vector of integers of the same length as of the number of observations in `dist.obj'.")
+css.hclust <- function(dist.obj, hclust.obj, k = 20) {
+  n <- attr(dist.obj, "Size")
+  k <- min(k, n)
+  cl <- cutree(hclust.obj, k = seq_len(k))
+  S <- .d2_total(dist.obj)  # sum of squared distances within each cluster
+  tss <- S / n
+  wss <- c(tss, numeric(k - 1))
+  for (h in seq_len(k)[-1]) {
+    p <- cl[, h - 1]
+    q <- cl[, h]
+    up <- p[match(seq_len(h), q)]          # parent of each cluster
+    kids <- which(up == up[duplicated(up)])
+    m <- tabulate(q, h)
+    kids <- kids[order(m[kids])]           # smaller half first
+    a <- which(q == kids[1])
+    s <- .d2_sums(dist.obj, n, a, which(q == kids[2]))
+    sp <- S[up[kids[1]]]
+    S <- S[up]
+    S[kids] <- c(s[["within"]], max(0, sp - s[["within"]] - s[["between"]]))
+    wss[h] <- sum(S / m)
   }
-  ret <- list()
-  ret$k <- length(unique(clusters))
-  ret$wss <- .totwssByDistanceMatrix(dist.obj, clusters)$wss
-  ret$totwss <- .totwssByDistanceMatrix(dist.obj, clusters)$totwss
-  ret$totbss <- .bssByDistanceMatrix(dist.obj, clusters)$totbss
-  ret$tss <- .tssByDistanceMatrix(dist.obj)
-  meta <- list()
-  meta$dist.obj <- dist.obj
-  meta$clusters <- clusters
-  attr(ret, "meta") <- meta
-  class(ret) <- c("css", class(ret))
-  return(ret)
-}
-
-
-
-.css.hclustS <- function(dist.obj, hclust.obj = NULL, hclust.FUN = hclust,
-                         hclust.FUN.MoreArgs = list(method = "ward"), k) {
-  #    if (.invalid(hclust.obj)) {
-  #      hclust.obj <- .call.FUN(hclust.FUN,dist.obj,hclust.FUN.MoreArgs)
-  #    }
-  tmp.cutree <- cutree(hclust.obj, k = k)
-
-  res <- css(dist.obj, clusters = tmp.cutree)
-  attr(res, "meta")$hclust.obj <- hclust.obj
-  res
-}
-
-
-.css.hclustM <- function(k, ...) {
-  kVector <- k
-  ret <- list()
-  for (i in seq_along(kVector)) {
-    ret[[i]] <- .css.hclustS(k = kVector[i], ...)
-  }
-  attr(ret, "meta")$hclust.obj <- attr(ret[[1]], "meta")$hclust.obj
-  ret
-}
-
-
-css.hclust <- function(dist.obj,
-                       hclust.obj = NULL,
-                       hclust.FUN = hclust,
-                       hclust.FUN.MoreArgs = list(method = "ward"),
-                       k = NULL) {
-  if (.invalid(k)) k <- min(.count.observation(dist.obj), 20)
-  res <- .css.hclustM(dist.obj, hclust.obj, hclust.FUN, hclust.FUN.MoreArgs,
-    k = 1:k)
-  tss <- unlist(lapply(res, "[[", "tss"))
-  totbss <- unlist(lapply(res, "[[", "totbss"))
-  hclust.obj <-  attr(res, "meta")$hclust.obj
-  ev <- totbss / tss
-  ret <- data.frame(k = 1:k, ev = ev, totbss = totbss, tss = tss)
-
-  meta <- list()
-  meta$cmethod <- "hclust"
-  meta$dist.obj <- dist.obj
-  meta$k <- k
-  meta$hclust.obj <- hclust.obj
-
-  attr(ret, "meta") <- meta
+  ret <- data.frame(k = seq_len(k), ev = (tss - wss) / tss, totbss = tss - wss,
+                    tss = tss)
+  attr(ret, "meta") <- list(cmethod = "hclust", dist.obj = dist.obj, k = k,
+                            hclust.obj = hclust.obj)
   class(ret) <- c("css.multi", class(ret))
-
   ret
 }
 
@@ -270,8 +194,7 @@ elbow.batch <- function(x, inc.thres = c(0.01, 0.05, 0.1),
 #' points(d$optimal$k, d$optimal$ev, pch = 21, bg = "red", type = "h")
 #' @export
 optimal_phyloregion <- function(x, method = "average", k = 20) {
-  m <- hclust(as.dist(x), method = method)
-  m <- css.hclust(as.dist(x), m, k = k)
-  n <- elbow.batch(m)
-  return(list(df = m, optimal = n))
+  d <- as.dist(x)
+  m <- css.hclust(d, hclust(d, method = method), k = k)
+  list(df = m, optimal = elbow.batch(m))
 }

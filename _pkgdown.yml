@@ -24,3 +24,5 @@ navbar:
 
       - text: 'Vig 4: Functional diversity with trait probability densities'
         href: articles/tpd.html
+      - text: 'Vig 5: From occurrence points to range maps'
+        href: articles/sdm-workflow.html

@@ -81,6 +81,12 @@ two modelling algorithms: generalized linear models,
 and maximum entropy (only if \code{rJava} is available).
 Note: this is an experimental function, and may change in the future.
 }
+\details{
+\code{sdm} is superseded by \code{\link{sdm_fit}}, part of a full workflow
+from occurrence points to range maps (see
+\code{vignette("sdm-workflow", package = "phyloregion")}). \code{sdm} is
+kept so that existing code still runs.
+}
 \examples{
 \donttest{
 # get predictor variables
@@ -106,4 +112,7 @@ Leitão, P.J., Park, D.S., Peterson, A.T., Rapacciuolo, G., Schmatz, D.R.,
 Schröder, B., Serra‐Diaz, J.M., Thuiller, W., Yates, K.L., Zimmermann, N.E.
 and Merow, C. (2020), A standard protocol for reporting species distribution
 models. \emph{Ecography}, \strong{43}: 1261-1277.
+}
+\seealso{
+\code{\link{sdm_fit}}, \code{\link{sdm_batch}}
 }

@@ -1,3 +1,42 @@
+# Changes in `phyloregion` version 2.1.0.9000 (development)
+
+* New species distribution modelling workflow, from occurrence points to range maps, in base R and terra:
+  occ_clean() and occ_thin() (cleaning; grid thinning that never duplicates records), dynamic_alphahull()
+  (same arguments as rangeBuilder::getDynamicAlphaHull, with true curved alpha-shape edges) and occ_range()
+  (alpha hull with a Voronoi fallback and native-region clipping), disp_rate() (phylogenetic Brownian-motion
+  dispersal rate, matching castor::fit_sbm_const) and rate_lookup(), calib_area() (dispersal-constrained
+  calibration area), pseudo_occ() (range-based pseudo-occurrences), occ_background() (bias-weighted background
+  points), sdm_fit() (logistic GLM + MaxEnt ensemble with spatial block cross-validation on real records, TSS at
+  the chosen threshold, Boyce index, one threshold for all projections) and sdm_batch() (many species, resumable).
+
+* dynamic_alphahull() follows rangeBuilder::getDynamicAlphaHull: the alpha-convex hull of alphahull::ahull, the same
+  stopping rule (first test on the raw hull, later ones on the buffered hull; each ring a piece) and convex-hull
+  fallback. Same alpha on 43 of 43 test sets, about 10 times faster. The polygon is the true alpha hull: rangeBuilder
+  closes some edges with straight lines where its chain of arcs breaks, so shapes can differ. occ_range() uses the
+  Voronoi range when the hull falls back to a convex hull.
+
+* New world_land(): Natural Earth 1:50m land polygons shipped with the package. dynamic_alphahull() uses it by default
+  to clip to the coast, as rangeBuilder does, instead of skipping the clipping.
+
+* sdm_fit(): new reps and vote arguments. With reps = 3 the model is fitted three times with different folds and a
+  cell is in the range if at least 2 fits predict it, as in the GreenMaps production runs. The default threshold is
+  now "maxTSS", as in sdm(); the cut-offs of all three rules are returned in thresholds, and a number can be given.
+
+* sdm() is superseded by sdm_fit(); it still runs and prints a one-time note pointing to the new workflow.
+
+* Fixed pseudo_occ(mode = "fill") returning no points when a template grid had to be coarsened, and occ_range()
+  silently falling back to a Voronoi range when clipToCoast was passed to it.
+
+* sdm_fit(): the GLM no longer fails when a predictor is constant in the training data (e.g. no rangeland within a
+  species' calibration area); such predictors are dropped and near-constant ones enter as linear terms.
+
+* New vignette "From occurrence points to range maps: the SDM workflow".
+
+* optimal_phyloregion() is much faster and works on large dissimilarity matrices: the explained variance for each k
+  is now read straight from the dist object (only the rows of the smaller half of each split), instead of building
+  the full matrix for every cluster and every k. Same results; about 40 times faster at 4,000 sites, and 20,000
+  sites now take seconds.
+
 # [November 13, 2026] Changes in `phyloregion` version 2.1.0.
 
 * Revised and improved the function sdm to return the evaluation threshold.

@@ -191,6 +191,11 @@ sampleBuffer <- function(p, size, width) {
 #' and maximum entropy (only if \code{rJava} is available).
 #' Note: this is an experimental function, and may change in the future.
 #'
+#' \code{sdm} is superseded by \code{\link{sdm_fit}}, part of a full workflow
+#' from occurrence points to range maps (see
+#' \code{vignette("sdm-workflow", package = "phyloregion")}). \code{sdm} is
+#' kept so that existing code still runs.
+#'
 #' @param x A dataframe containing the species occurrences
 #' and geographic coordinates. Column 1 labeled as "species", column 2 "lon",
 #' column 3 "lat".
@@ -218,6 +223,7 @@ sampleBuffer <- function(p, size, width) {
 #' @param width Width of buffer in meter if x is in longitude/latitude CRS.
 #' @param mask logical. Should \code{layers} be used to mask? Only used if 
 #' \code{pol} is a SpatVector.
+#' @seealso \code{\link{sdm_fit}}, \code{\link{sdm_batch}}
 #' @rdname sdm
 #' @importFrom terra distance convHull spatSample vect ext window<- rast nlyr
 #' @importFrom terra geom resample crop median deepcopy as.polygons predict
@@ -270,6 +276,10 @@ sdm <- function (x, layers = NULL, pol = NULL, thin = TRUE, thin.size = 500,
                    algorithm = "all", size = 50, width = 50000, 
                    mask = FALSE, predictors, background = NULL) {
   
+  if (!isTRUE(getOption("phyloregion.sdm_note"))) {
+    message("sdm() is superseded by sdm_fit(); see vignette(\"sdm-workflow\")")
+    options(phyloregion.sdm_note = TRUE)
+  }
   x <- .matchnames(x)
   name.sp <- unique(x$species)
   
