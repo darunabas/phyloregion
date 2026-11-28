@@ -44,6 +44,8 @@ navbar:
         href: articles/ed.html
       - text: Standardized effect size of PD (PD_ses)
         href: articles/pd-ses.html
+      - text: Standardized effect size of phylogenetic beta diversity (phylobeta_ses)
+        href: articles/phylobeta-ses.html
       - text: -------
       - text: Functional diversity with trait probability densities
         href: articles/tpd.html
@@ -63,6 +65,7 @@ articles:
   contents:
   - ed
   - pd-ses
+  - phylobeta-ses
   - tpd
 - title: Species distributions
   contents:

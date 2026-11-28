@@ -47,6 +47,14 @@
   still work and map to r0, c0 and r0. "rowwise" now keeps species frequencies and "colwise" is no longer degenerate.
   New vignette "Standardized effect size of phylogenetic diversity with PD_ses".
 
+* phylobeta_ses() is rebuilt with sparse matrices. Pairwise phylogenetic dissimilarity of each null community is
+  computed in one sparse cross-product, and only running sums are kept, so memory no longer grows with reps (the old
+  version stored every null value: 16 GB for 2,000 sites and 1,000 reps). About twice as fast on large data. Any
+  presence-absence model of vegan::commsim can now be used besides "tipshuffle" (the default; "colwise" is the same);
+  "rowwise" now keeps species frequencies ("c0") instead of relabelling pairs. Sequential models default to
+  burnin = 1000 and thin = 100. New phylobeta_pvalue in the output; z is NA where the null SD is zero (it was set
+  as if the SD were 1). New vignette "Standardized effect size of phylogenetic beta diversity with phylobeta_ses".
+
 * New tpd_space() and its plot method: the global trait space (functional spectrum) of a set of species, as in
   Carmona et al. (2021, Fig. 1): mixed-trait PCA, species density as quantiles with 0.5 and 0.99 contours, trait
   loadings as arrows and the space occupied. A subset (e.g. threatened species) can be drawn in the same space.

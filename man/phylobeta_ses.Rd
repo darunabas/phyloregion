@@ -8,52 +8,72 @@ phylobeta_ses(
   x,
   phy,
   index.family = "simpson",
-  model = c("tipshuffle", "rowwise", "colwise"),
+  model = "tipshuffle",
   reps = 1000,
+  burnin = 1000,
+  thin = 100,
   ...
 )
 }
 \arguments{
 \item{x}{a (sparse) community matrix, i.e., an object of class
-matrix or Matrix.}
+matrix or Matrix. Abundances are converted to presence-absence.}
 
 \item{phy}{a phylogenetic tree (object of class phylo).}
 
-\item{index.family}{the family of dissimilarity indices including
-\dQuote{simpson}, \dQuote{sorensen} and \dQuote{jaccard}.}
+\item{index.family}{the dissimilarity index: \dQuote{simpson} (turnover),
+\dQuote{sorensen} or \dQuote{jaccard}.}
 
-\item{model}{The null model for separating patterns from processes and
-for contrasting against alternative hypotheses. Available null models
-include:
-\itemize{
-\item \dQuote{tipshuffle}: shuffles phylogenetic tip labels multiple times.
-\item \dQuote{rowwise}: shuffles sites (i.e., varying richness) and
-keeping species occurrence frequency constant.
-\item \dQuote{colwise}: shuffles species occurrence frequency and
-keeping site richness constant.}}
+\item{model}{The null model: \dQuote{tipshuffle} (species shuffled across
+the tips of the tree; \dQuote{colwise} is the same) or any presence-absence
+method of \code{\link[vegan]{commsim}} (\dQuote{r00}, \dQuote{r0},
+\dQuote{r1}, \dQuote{r2}, \dQuote{c0}, \dQuote{quasiswap},
+\dQuote{curveball}, \dQuote{swap}, ...). \dQuote{rowwise} keeps the
+frequency of each species and scatters it across sites (\dQuote{c0}).}
 
-\item{reps}{Number of replications.}
+\item{reps}{Number of null communities.}
 
-\item{\dots}{Further arguments passed to or from other methods.}
+\item{burnin, thin}{Burn-in and thinning of sequential null models
+(\dQuote{swap}, \dQuote{tswap}, \dQuote{curveball}); see
+\code{\link[vegan]{simulate.nullmodel}}. Successive matrices of a chain
+are nearly identical, so thinning is needed for a correct null SD.}
+
+\item{\dots}{Further arguments passed to
+\code{\link[vegan]{simulate.nullmodel}}.}
 }
 \value{
-A data frame of results for each community or grid cell
+A list of dist objects, one value for each pair of sites
 \itemize{
-  \item phylobeta_obs: Observed phylobeta in community
-  \item phylobeta_rand_mean: Mean phylobeta in null communities
-  \item phylobeta_rand_sd: Standard deviation of phylobeta in null communities
-  \item phylobeta_obs_z: Standardized effect size of phylobeta vs.
-  null communities \eqn{= (phylobeta_obs - phylobeta_rand_mean)
-  / phylobeta_rand_sd}
-  \item reps: Number of replicates
+  \item phylobeta_obs: Observed phylogenetic beta diversity
+  \item phylobeta_rand_mean: Mean in null communities
+  \item phylobeta_rand_sd: Standard deviation in null communities
+  \item phylobeta_obs_z: Standardized effect size
+  \eqn{= (phylobeta_obs - phylobeta_rand_mean) / phylobeta_rand_sd};
+  NA where the null SD is zero
+  \item phylobeta_pvalue: P-value (quantile) of the observed value among
+  null values \eqn{= rank / (reps + 1)}; small values mean lower turnover
+  than expected
+  \item reps: Number of null communities
 }
 }
 \description{
-This function computes the standard effect size of phylogenetic beta
-diversity by correcting for changes in species beta diversity. The
-novelty of this function is its ability to utilize sparse community
-matrix making it possible to efficiently randomize very large
-community matrices spanning thousands of taxa and sites.
+This function computes the standard effect size of pairwise phylogenetic
+beta diversity against null communities, using sparse matrices so that very
+large community matrices spanning thousands of taxa and sites can be
+randomized quickly.
+}
+\details{
+Pairwise phylogenetic dissimilarity is computed for each null community
+from the branch lengths shared by and unique to each pair of sites, in one
+sparse cross-product, and only running sums are kept, so memory does not
+grow with the number of null communities.
+
+The default null model, \dQuote{tipshuffle}, shuffles species across the
+tips of the tree. Which species occur together is kept, so species beta
+diversity is unchanged and the effect size measures phylogenetic turnover
+beyond species turnover. All presence-absence null models of
+\code{\link[vegan]{commsim}} can also be used; these also randomize which
+species occur together.
 }
 \examples{
 library(ape)
@@ -63,11 +83,19 @@ com <- sparseMatrix(c(1,3,4,1,4,5,1,2,3,4,5,6,3,4,6),
   c(1,1,1,2,2,2,3,3,3,3,3,3,4,4,4),x=1,
   dimnames = list(paste0("g", 1:6), tree$tip.label))
 
-phylobeta_ses(com, tree, model="rowwise")
+phylobeta_ses(com, tree, reps = 99)
+phylobeta_ses(com, tree, model = "curveball", reps = 99)
 
 }
 \references{
 Proches, S., Wilson, J.R.U. & Cowling, R.M. (2006) How much evolutionary
 history in a 10 x 10m plot? \emph{Proceedings of Royal Society B}
 \strong{273}: 1143-1148.
+
+Baselga, A. (2010) Partitioning the turnover and nestedness components of
+beta diversity. \emph{Global Ecology and Biogeography} \strong{19}: 134-143.
+}
+\seealso{
+\code{\link{phylobeta}}, \code{\link{PD_ses}},
+\code{\link[vegan]{commsim}}
 }
