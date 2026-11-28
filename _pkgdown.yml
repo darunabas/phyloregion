@@ -42,6 +42,8 @@ navbar:
         href: articles/Benchmark.html
       - text: Fast evolutionary distinctiveness
         href: articles/ed.html
+      - text: Standardized effect size of PD (PD_ses)
+        href: articles/pd-ses.html
       - text: -------
       - text: Functional diversity with trait probability densities
         href: articles/tpd.html
@@ -60,6 +62,7 @@ articles:
 - title: Phylogenetic and functional diversity
   contents:
   - ed
+  - pd-ses
   - tpd
 - title: Species distributions
   contents:

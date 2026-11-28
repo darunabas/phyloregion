@@ -45,6 +45,7 @@
   (r >= 0.998); c0 and r00 take well under a second. Sequential models now default to burnin = 1000 and thin = 100:
   without thinning the null SD was too small and effect sizes too large. "tipshuffle", "rowwise" and "colwise"
   still work and map to r0, c0 and r0. "rowwise" now keeps species frequencies and "colwise" is no longer degenerate.
+  New vignette "Standardized effect size of phylogenetic diversity with PD_ses".
 
 * New tpd_space() and its plot method: the global trait space (functional spectrum) of a set of species, as in
   Carmona et al. (2021, Fig. 1): mixed-trait PCA, species density as quantiles with 0.5 and 0.99 contours, trait
