@@ -1,5 +1,11 @@
 # Changes in `phyloregion` version 2.1.0.9000 (development)
 
+* Bug fixes from GitHub issues: phylo_endemism() accepts a data.frame or matrix and returns values for
+  community matrices without row names (#22); mean_dist() reads CSV or .rds files, accepts matrices and
+  matrices with different sites (#14); dense2sparse() uses a non-numeric first column as site names (#9);
+  clearer errors in phylobeta() for mismatched labels (#9) and in phyloregion() for a non-dist x or a pol
+  without a grids column (#16, #18).
+
 * New species distribution modelling workflow, from occurrence points to range maps, in base R and terra:
   occ_clean() and occ_thin() (cleaning; grid thinning that never duplicates records), dynamic_alphahull()
   (same arguments as rangeBuilder::getDynamicAlphaHull, with true curved alpha-shape edges) and occ_range()

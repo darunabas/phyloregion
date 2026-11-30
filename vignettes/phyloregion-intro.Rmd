@@ -131,7 +131,8 @@ or betapart[@Baselga2012]) in that the data are not stored in a (dense) `matrix`
 A sparse matrix representation has two advantages. First the community matrix 
 can be stored in a much memory efficient manner, allowing analysis of larger 
 datasets. Second, for very large datasets spanning thousands of taxa and spatial scales, 
-computations with a sparse matrix are often much faster.  
+computations with a sparse matrix can be faster (see the Benchmark vignette); 
+the gain depends on the implementation and on how many entries are non-zero.  
 The `phyloregion` package contains functions to conveniently change between data 
 formats. 
 ```{r, eval=TRUE}
@@ -148,7 +149,7 @@ more memory than the sparse representation.
 ## 4. Analysis
 
 ### Alpha diversity
-We demonstrate the utility of `phyloregion` in mapping standard conservation metrics of species richness, weighted endemism (`weighted_endemism`) and threat (`map_traits`) as well as fast computations of phylodiversity measures such as phylogenetic diversity (`PD`), phylogenetic endemism (`phylo_endemism`), and evolutionary distinctiveness and global endangerment (`EDGE`). The major advantage of these functions compared to available tools is the ability to utilize sparse matrix that speeds up the analyses without exhausting computer memories, making it ideal for handling any data from small local scales to large regional and global scales.
+We demonstrate the utility of `phyloregion` in mapping standard conservation metrics of species richness, weighted endemism (`weighted_endemism`) and threat (`map_traits`) as well as fast computations of phylodiversity measures such as phylogenetic diversity (`PD`), phylogenetic endemism (`phylo_endemism`), and evolutionary distinctiveness and global endangerment (`EDGE`). These functions work directly on sparse matrices, which keeps memory use low for large, mostly empty community matrices, so the same code can be used from local to regional and global scales.
 
 #### Function `weighted_endemism`
 

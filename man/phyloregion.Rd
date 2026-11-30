@@ -22,7 +22,8 @@ unambiguous abbreviation of) one of \dQuote{ward.D}, \dQuote{ward.D2},
 \dQuote{median}
 (= WPGMC) or \dQuote{centroid} (= UPGMC).}
 
-\item{pol}{a vector polygon of grid cells or spatial points.}
+\item{pol}{a vector polygon of grid cells or spatial points, with a column
+\code{grids} matching the labels of \code{x}.}
 
 \item{...}{Further arguments passed to or from other methods.}
 }

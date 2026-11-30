@@ -14,7 +14,8 @@
 #' branch is present. This latter approach is described by Rosauer et al. (2009)
 #' as Phylogenetic endemism.
 #'
-#' @param x is the community data given as a data.frame or matrix with
+#' @param x is the community data given as a sparse matrix, data.frame or
+#' matrix with
 #' species/OTUs as columns and samples/sites as rows (like in the vegan
 #' package). Columns are labeled with the names of the species/OTUs. Rows are
 #' labelled with the names of the samples/sites. Data can be either abundance or
@@ -46,6 +47,7 @@
 #' @importFrom phangorn Ancestors
 #' @export
 phylo_endemism <- function(x, phy, weighted = TRUE){
+    if (is.data.frame(x) || is.matrix(x)) x <- dense2sparse(x)
     if(length(setdiff(colnames(x), phy$tip.label)) > 0)
       stop("There are species labels in community matrix missing in the tree!")
     if(length(setdiff(phy$tip.label, colnames(x))) > 0)
@@ -54,7 +56,5 @@ phylo_endemism <- function(x, phy, weighted = TRUE){
     weights <- comm_phylo$Matrix %*%
         Diagonal(x = 1 / colSums(comm_phylo$Matrix) )
     if (weighted == FALSE) weights[weights < 1] <- 0
-    pd <- (weights %*% comm_phylo$edge.length)[,1]
-    pd <- pd[row.names(x)]
-    return(pd)
+    (weights %*% comm_phylo$edge.length)[,1]
 }

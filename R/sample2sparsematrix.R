@@ -3,7 +3,10 @@
 #' These functions convert a community data to compressed sparse matrix,
 #' dense matrix and long format (e.g. species records).
 #'
-#' @param x A community data which one wants to transform
+#' @param x A community data which one wants to transform. For
+#' \code{dense2sparse} a matrix or data.frame with sites as rows and species as
+#' columns; a non-numeric first column of a data.frame (e.g. from
+#' \code{read.csv}) is used as site names.
 #' @param grids column name of the column containing grid cells
 #' @param species column name of the column containing  the species / taxa names
 #' @rdname long2sparse
@@ -61,7 +64,13 @@ sparse2long <- function(x){
 #' @rdname long2sparse
 #' @export
 dense2sparse <- function(x){
+  if (is.data.frame(x) && ncol(x) > 1 && !is.numeric(x[[1]])) {
+    rn <- as.character(x[[1]])
+    x <- x[-1]
+  } else rn <- rownames(x)
   x <- as.matrix(x)
+  if (!is.numeric(x)) stop("x must contain only numeric species columns!")
+  rownames(x) <- rn
   Matrix(x, sparse=TRUE)
 }
 

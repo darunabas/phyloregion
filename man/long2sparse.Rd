@@ -22,7 +22,10 @@ long2dense(x)
 dense2long(x)
 }
 \arguments{
-\item{x}{A community data which one wants to transform}
+\item{x}{A community data which one wants to transform. For
+\code{dense2sparse} a matrix or data.frame with sites as rows and species as
+columns; a non-numeric first column of a data.frame (e.g. from
+\code{read.csv}) is used as site names.}
 
 \item{grids}{column name of the column containing grid cells}
 

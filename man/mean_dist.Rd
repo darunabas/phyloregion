@@ -7,17 +7,29 @@
 mean_dist(files, trace = 1, ...)
 }
 \arguments{
-\item{files}{list of pairwise distance matrices stored as CSVs or .rds
-with the same dimensions.}
+\item{files}{a vector of file names of square pairwise distance matrices
+stored as CSV (with site names in the first column) or .rds, or a list of
+\code{dist} objects or square matrices.}
 
 \item{trace}{Trace the function; trace = 2 or higher will be more voluminous.}
 
-\item{...}{Further arguments passed to or from other methods.}
+\item{...}{Further arguments passed to \code{read.csv}.}
 }
 \value{
 average distance matrix
 }
 \description{
-This function generates the mean pairwise distance matrix from a set
-many pairwise distance matrices. Note: all matrices should be of the same dimension.
+This function generates the mean pairwise distance matrix from a set of
+many pairwise distance matrices. Matrices can differ in their sites; each
+pair is averaged over the matrices that contain it, and pairs that never
+occur together are \code{NA}.
+}
+\examples{
+d <- lapply(1:3, function(i) dist(matrix(runif(20), 5,
+            dimnames = list(letters[1:5], NULL))))
+mean_dist(d)
+f <- file.path(tempdir(), paste0("mat", 1:3, ".csv"))
+for (i in 1:3) write.csv(as.matrix(d[[i]]), f[i])
+mean_dist(f)
+
 }

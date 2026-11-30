@@ -3,6 +3,9 @@
     SP <- paste(c("\\bSite\\b", "\\bSites\\b", "\\bgrids\\b", "\\bgrid\\b",
                   "\\blocality\\b", "\\blocation\\b"), collapse = "|")
     grids <- nat[grepl(SP, nat, ignore.case = TRUE)]
+    if (length(grids) == 0)
+        stop("pol needs a column 'grids' with the row names of the community ",
+             "matrix (e.g. \"v1\", \"v2\", ...)")
     x <- x[, grids, drop = FALSE]
     names(x) <- "grids"
     return(x)
@@ -23,7 +26,8 @@
 #' \dQuote{complete}, \dQuote{average} (= UPGMA), \dQuote{mcquitty} (= WPGMA),
 #' \dQuote{median}
 #' (= WPGMC) or \dQuote{centroid} (= UPGMC).
-#' @param pol a vector polygon of grid cells or spatial points.
+#' @param pol a vector polygon of grid cells or spatial points, with a column
+#' \code{grids} matching the labels of \code{x}.
 #' @param ... Further arguments passed to or from other methods.
 #' @rdname phyloregion
 #' @keywords phyloregion
@@ -74,7 +78,8 @@
 phyloregion <- function(x, k = 10, method = "average", pol = NULL, ...) {
 
     if(!inherits(x, "dist")){
-        stop("\n x must be a dist object \n")
+        stop("x must be a dist object, e.g. phylobeta(x, phy)[[1]], not a ",
+             class(x)[1])
     }
     if(is.numeric(k) != TRUE){
         stop("\n k must be a scalar \n")

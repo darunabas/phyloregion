@@ -50,6 +50,7 @@ phylo_community <- function(x, phy) {
 #' @author Klaus Schliep
 #' @importFrom phangorn getRoot
 #' @importFrom Matrix tril tcrossprod Diagonal
+#' @importFrom utils head
 #' @export
 phylobeta_core <- function(x, phy) {
   if(inherits(x, "phyloseq")){
@@ -62,8 +63,14 @@ phylobeta_core <- function(x, phy) {
   }
   if(inherits(x, "matrix") && ncol(x)>2) x <- Matrix(x, sparse=TRUE)
   if(!is(x, "sparseMatrix")) stop("x needs to be a sparse matrix!")
-  if (!identical(sort(colnames(x)), sort(phy$tip.label)))
-    stop("Labels of community matrix and tree differ!")
+  if (!identical(sort(colnames(x)), sort(phy$tip.label))) {
+    a <- setdiff(colnames(x), phy$tip.label)
+    b <- setdiff(phy$tip.label, colnames(x))
+    stop("Labels of community matrix and tree differ!\n",
+      length(a), " species not in tree: ", toString(head(a, 5)), "\n",
+      length(b), " tips not in community: ", toString(head(b, 5)), "\n",
+      "Use match_phylo_comm() to keep the shared species.")
+  }
   Labels <- rownames(x)
   x <- phylo_community(x, phy)
   pd_tmp <- (x$Matrix %*% x$edge.length)[,1]
